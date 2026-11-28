@@ -40,38 +40,41 @@ Shape: cards 20 px radius, fields 14 px, buttons and pills fully round. Depth: s
 
 **Speak · Activity · Vault**, in that order.
 
-- Phone and tablet: avatar (opens the Profile & settings drawer) + pill tabs at the top, like Phantom.
-- Desktop (≥ 1024 px): a slim **icon rail** (logo, Speak, Activity, Vault, Settings, Help). Click the rail or logo and it expands smoothly over the content to show labels; click outside or press Esc to close.
-- No tutorial: three sections are hard to get lost in, and setup is a guided 3-step flow.
+- Phone and tablet (web < 1024 px and Android): a header (avatar → Profile & settings, page title, light/dark switch, and on web a bell) plus a **bottom dock**. Each tab has an icon and an 11 px label, at least 56 px tall, and sits above the home indicator. A frosted background and a 1 px top border separate it from the content. The active tab gets a **filled** icon, the brand colour and a bold label, and a pill springs across to it.
+- Desktop (≥ 1024 px, the "Overview" layout): a slim **icon rail** on the page background (no dark panel). It shows the logo tile, then Speak, Activity and Vault as **bold, filled icons** (white in dark mode, ink in light mode), a divider, Settings, and Help at the bottom. The active tile springs between items. Click the rail or the logo to show labels. A header carries the page title, "Search activity…", a sun/moon switch, a bell (latest 5 runs, with a dot when something new happened) and the avatar with @username and the short wallet address.
+- Pages slide in from the side you are moving towards. Haptics: light for tabs and filters, medium for the mic, success or warning for results (Android; `navigator.vibrate` on web where supported).
+- No tutorial. Every setup step has a **back** button; Funds → back lets you change the rules you just created.
 
 ## Screens
 
 | Screen | Contents |
 |---|---|
-| **First run (web)** | Connect → Profile → Rules → Funds (4 dots). |
+| **Welcome** | Two floating cards showing the default limits (per payment, per day) and two silver coins, then "Speak to pay." and one **Get started** button. No sign-up: the wallet is the account. |
+| **First run (web)** | Welcome → Connect → Profile → Rules → Funds (4 dots), each with a back button. |
 | **First run (Android)** | Welcome → Profile → Create PIN (6 digits, confirm) → Fingerprint (optional; skipped if no sensor) → Connect → Rules → Funds (6 dots after Welcome). Later launches open the **lock screen** (fingerprint first if on, PIN always); the app re-locks after 60 s in the background. |
 | **Setup 1 · Connect** | Logo, "Speak to pay.", wallet rows (wallet's own icon + chevron), Devnet note. Progress dots. |
 | **Setup 2 · Rules** | Presets **Careful / Balanced / Flexible**, each one plain sentence; "Customise" (per payment, per day, wait between payments); "Who can it pay?" (trusted wallet, prefilled with the demo merchant). |
 | **Setup 3 · Add funds** | 0.1 / 0.2 / 0.5 SOL chips → wallet approval. |
-| **Speak** (home) | Greeting, status strip (balance · spent today bar · Ready / Wait Ns / Frozen / No funds), the **mic orb**, result card with "View receipt", "Try saying" examples. |
-| **Activity** | Plain-language rows ("Paid Dev3pack Cloud 0.02 SOL", "Blocked a scam page", "Security test: Rejected by Solana", "Vault frozen") → tap for the **Receipt**. |
+| **Speak** (home) | Balance card (balance · Ready / Wait Ns / Frozen / No funds · spent-today bar), the **speak stage** (sphere, status line, what you said, mic), result card with "View receipt", Recent (3) with View all. |
+| **Activity** | Filters (All · Paid · Stopped · Frozen), rows grouped by day in plain language. On desktop the **receipt stays beside the list**; on phones it opens as a sheet. |
 | **Receipt** (sheet) | Status icon, title, amount, "Verify on Solana", what you said, what the page showed, paid to, when, Explorer button, collapsed Technical details. Bottom sheet on phones, side sheet on desktop. |
-| **Vault** | Balance, Freeze card (turns ice when frozen), Your rules + Edit, Add funds, Withdraw (tap twice to confirm), collapsed **Security test & demo checks** (readiness checklist, hacked-agent simulation, addresses). |
+| **Vault** | The **holographic vault card** (lavender → mint → ice → blush, with a slow sheen): logo, DEVNET, balance, @username, short vault address. It frosts over with the ice cube when frozen. Quick actions: Freeze/Unfreeze · Add funds · Withdraw (tap twice). Spent today, Your rules (4 rows + Edit), collapsed **Security test & demo checks**. No chart for now. |
 | **Profile & settings** (drawer) | Boxless rows; only the **Wallet** is a card. Avatar + @username + avatar colour, Cancel window 3/5/10 s (*disabled until the backend change*), Security (Android: fingerprint switch, Lock now), Appearance switches, Wallet + Disconnect, Help, About. |
 
 All wording comes from one place: `apps/web/lib/client/describe-run.ts` (tested).
 
-## The mic orb
+## The speak stage
 
-| State | Look |
+| Moment | Look |
 |---|---|
-| Ready | Plum/lavender circle with a mic, slow breathing ring |
-| Listening | Voice waves around the orb that follow the **real microphone volume** (Web Audio meter) |
-| Checking | Mic morphs into a **shield** with a thin rotating progress ring |
-| Paid / Blocked / Frozen | No colour flood: the orb turns to the surface with a thin status ring and a big bold glyph — tick (emerald) / shield ✕ (flame) / ice cube (ice), ~2.6 s, then back to Ready |
+| Ready | A glass **sphere** in the vault card's colours (lavender, mint, ice, blush lights drifting slowly inside a plum ball, with fine grain and a bright rim). Below it: "Tap or hold the mic and say what you want to pay for", the **mic** (a lavender-to-mint gradient button in a thin ring) and "Try saying" chips. |
+| Press | Spring press to 0.92 (`cubic-bezier(0.34, 1.56, 0.64, 1)`) and the mic icon hops. Tap = tap mode (tap Send or the mic again to finish, ✕ to cancel). Hold = release sends. Space does the same on web. |
+| Listening | Deep plum spreads out of the mic to fill the card. "SpeakPay is listening…". The mic icon turns into **five equalizer bars** driven by the real mic level, three rings ripple out one after another, and the sphere's lights speed up and swell with your voice. **Web:** the words you are saying appear underneath in light grey (browser speech preview, can be turned off in Settings); the payment always uses the ElevenLabs transcript. **Android:** "Speak now…" (live words need a native speech module, see IDEAS). |
+| Processing | "Processing…" with a spinning ring round the mic; the words shimmer. |
+| Paid / Stopped / Frozen | The sphere dims and a white badge pops on it with a bold tick (emerald), shield ✕ (flame) or ice cube (ice). The result title fades in word by word, with "You said …" underneath. It clears after about 3 s. |
 
-Motion is slow and eased (`cubic-bezier(0.22, 1, 0.36, 1)`, 160–280 ms). Everything stops under `prefers-reduced-motion`.
+Everything stops under `prefers-reduced-motion`.
 
 ## Android (built)
 
-Tokens in `constants/theme.ts` (same values as web) via `PrefsProvider`; `userInterfaceStyle: "automatic"`; Figtree via `@expo-google-fonts/figtree`; `lucide-react-native`; top pill tabs + avatar drawer; orb with Reanimated + `expo-audio` metering; 6-digit PIN (salted PBKDF2 in `expo-secure-store`, 5 tries then a 30 s lockout) + optional fingerprint (`expo-local-authentication`). Copy comes from `features/shared/describe-run.ts`, a copy of the web file — keep both identical. All motion uses the same ease (`bezier(0.22, 1, 0.36, 1)`, 160–280 ms).
+Tokens in `constants/theme.ts` (same values as web) via `PrefsProvider`; `userInterfaceStyle: "automatic"`; Figtree via `@expo-google-fonts/figtree`; `lucide-react-native`; header + bottom dock + avatar drawer; speak sphere, mic and plum flood drawn with `react-native-svg` gradients and Reanimated (springs for presses and the dock pill); `expo-audio` metering; 6-digit PIN (salted PBKDF2 in `expo-secure-store`, 5 tries then a 30 s lockout) + optional fingerprint (`expo-local-authentication`). Copy comes from `features/shared/describe-run.ts`, a copy of the web file — keep both identical. Page motion uses the same ease (`bezier(0.22, 1, 0.36, 1)`, 160–340 ms); presses and indicators use springs.
