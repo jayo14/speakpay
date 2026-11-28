@@ -33,4 +33,9 @@ describe("describeRun (plain-language activity)", () => {
     expect(formatSol(20_000_000)).toBe("0.02 SOL");
     expect(formatSol(150_000_000)).toBe("0.15 SOL");
   });
+
+  it("describes payments waiting for approval and cancelled ones", () => {
+    expect(describeRun({ ...base, status: "AWAITING_APPROVAL" })).toMatchObject({ title: "Ready to pay Dev3pack Cloud 0.02 SOL", tone: "neutral" });
+    expect(describeRun({ ...base, status: "CANCELLED" })).toMatchObject({ title: "Cancelled · Dev3pack Cloud", detail: "You said no · nothing sent" });
+  });
 });

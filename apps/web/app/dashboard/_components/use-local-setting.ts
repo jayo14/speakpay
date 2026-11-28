@@ -43,9 +43,9 @@ export function useLocalSetting(key: string, fallback: string): [string, (v: str
 }
 
 export const USERNAME_KEY = "speakpay.username";
-export const CANCEL_WINDOW_KEY = "speakpay.cancelWindowSecs";
 export const AVATAR_KEY = "speakpay.avatar";
 export const PROFILE_DONE_KEY = "speakpay.profileDone";
 export const THEME_KEY = "speakpay.theme"; // "system" | "light" | "dark"
 export const LIVE_WORDS_KEY = "speakpay.liveWords"; // "1" = show words while speaking (browser speech preview)
 export const LAST_SEEN_KEY = "speakpay.lastSeenRun"; // created_at of the newest run the bell has shown
+export const LANGUAGE_KEY = "speakpay.language"; // "en" | "yo" (UI only for now); "" until chosen in setup

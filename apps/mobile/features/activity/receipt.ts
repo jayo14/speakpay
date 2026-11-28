@@ -1,9 +1,9 @@
-import type { AuditRunRow, ClientKind, RunKind, RunStatus, Timings, VoiceCommandResponse } from '@speakpay/shared'
+import type { AuditRunRow, ClientKind, RunKind, Timings, VoiceStatus, VoiceCommandResponse } from '@speakpay/shared'
 
 /** One shape for receipts, from the live result or an Activity row (mirrors the web app). */
 export interface Receipt {
   id: string | null
-  status: RunStatus
+  status: VoiceStatus
   kind: RunKind
   client: ClientKind | null
   created_at: string

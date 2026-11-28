@@ -1,12 +1,12 @@
 // Copy of apps/web/lib/client/describe-run.ts — keep the two identical (one plain-language vocabulary).
-import type { RunKind, RunStatus } from "@speakpay/shared";
+import type { RunKind, VoiceStatus } from "@speakpay/shared";
 
 // One plain-language vocabulary for every run, used by result cards, Activity and receipts.
 
 export type Tone = "paid" | "blocked" | "frozen" | "neutral";
 
 export interface RunLike {
-  status: RunStatus;
+  status: VoiceStatus;
   kind?: RunKind;
   error_code: string | null;
   amount_lamports: number | null;
@@ -74,6 +74,10 @@ export function describeRun(run: RunLike): RunDescription {
       return { title: "Freeze requested", detail: "Approve it in your wallet", tone: "frozen" };
     case "FROZEN":
       return { title: "Vault frozen", detail: "Your agent can no longer spend", tone: "frozen" };
+    case "AWAITING_APPROVAL":
+      return { title: `Ready to pay ${merchant ?? "merchant"}${amount ? ` ${amount}` : ""}`, detail: "Verified page · check the details and approve", tone: "neutral" };
+    case "CANCELLED":
+      return { title: `Cancelled${merchant ? ` · ${merchant}` : ""}`, detail: "You said no · nothing sent", tone: "neutral" };
     case "ERROR":
       return { title: "Something went wrong", detail: `${run.error_code ?? "Unknown error"} · nothing sent`, tone: "neutral" };
   }

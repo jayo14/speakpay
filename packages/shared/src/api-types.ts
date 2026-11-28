@@ -33,10 +33,30 @@ export interface Timings {
   total: number;
 }
 
-/** POST /api/voice-command (multipart: audio, vault_pda, owner_pubkey, client). */
+/** What a voice run can answer: a final audit status, or "waiting for the owner to approve". */
+export type VoiceStatus = RunStatus | "AWAITING_APPROVAL";
+
+/** A verified payment waiting for the owner's approval. Nothing has moved yet. */
+export interface PendingPayment {
+  pending_id: string;
+  expires_at: string; // ISO time; after this the payment can no longer be confirmed
+  vendor_name: string;
+  plan_name: string;
+  terms_summary: string | null;
+  target_url: string;
+  amount_lamports: number;
+  recipient_pubkey: string;
+  evidence_hash: string;
+}
+
+/**
+ * POST /api/voice-command (multipart: audio, vault_pda, owner_pubkey, client).
+ * A payment that passes every check comes back as AWAITING_APPROVAL with `pending`; the owner then calls
+ * /api/voice-command/confirm (pays) or /api/voice-command/cancel. Confirm and cancel return this shape too.
+ */
 export interface VoiceCommandResponse {
   run_id: string;
-  status: RunStatus;
+  status: VoiceStatus;
   transcript: string;
   intent: Intent;
   scraped_json: Record<string, unknown> | null;
@@ -51,6 +71,14 @@ export interface VoiceCommandResponse {
   speech_text: string;
   tts_audio_base64: string | null;
   timings_ms: Timings;
+  pending: PendingPayment | null;
+}
+
+/** POST /api/voice-command/confirm and /api/voice-command/cancel */
+export interface PendingDecisionRequest {
+  pending_id: string;
+  owner_pubkey: string;
+  client: ClientKind;
 }
 
 /** POST /api/simulate-rogue */

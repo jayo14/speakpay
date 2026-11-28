@@ -21,6 +21,8 @@ describe("tts copy (PRD §5.2)", () => {
       copy.scrapeError(),
       copy.chainError(),
       copy.sttError(),
+      copy.awaitingApproval("Dev3pack Cloud", 20_000_000),
+      copy.cancelled(),
     ];
     for (const s of samples) expect(s.split(/\s+/).length, s).toBeLessThanOrEqual(30);
   });

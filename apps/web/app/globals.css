@@ -24,6 +24,7 @@
   /* Status */
   --paid: #0b6b4b;
   --paid-soft: #ddf5ea;
+  --on-paid: #ffffff;
   --blocked: #c21f27;
   --blocked-soft: #fde4e2;
   --frozen: #156d91;
@@ -82,6 +83,7 @@
     --link: #c9b6f2;
 
     --paid: #3dbe8b;
+    --on-paid: #0f0a16;
     --paid-soft: rgba(61, 190, 139, 0.14);
     --blocked: #ff5a4e;
     --blocked-soft: rgba(255, 90, 78, 0.14);
@@ -118,6 +120,7 @@
   --link: #c9b6f2;
 
   --paid: #3dbe8b;
+  --on-paid: #0f0a16;
   --paid-soft: rgba(61, 190, 139, 0.14);
   --blocked: #ff5a4e;
   --blocked-soft: rgba(255, 90, 78, 0.14);

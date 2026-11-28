@@ -13,7 +13,7 @@ import { useAuditFeed } from '@/features/activity/use-audit-feed'
 import { hasPin } from '@/features/lock/pin'
 import { LockScreen } from '@/features/lock/lock-screen'
 import { SettingsDrawer } from '@/features/main/settings-drawer'
-import { BiometricStep, ConnectStep, CreatePinStep, ProfileStep, WelcomeStep } from '@/features/onboarding/onboarding-steps'
+import { BiometricStep, ConnectStep, CreatePinStep, LanguageStep, ProfileStep, WelcomeStep } from '@/features/onboarding/onboarding-steps'
 import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 import { SpeakScreen } from '@/features/speak/speak-screen'
 import { useVault } from '@/features/vault/use-vault'
@@ -144,6 +144,8 @@ export function AppGate() {
 
   if (!ready) return <View style={{ backgroundColor: p.bg, flex: 1 }} />
   if (!prefs.welcomed) return <WelcomeStep />
+  // Only during first run: people who set up before the language step existed aren't sent back to it.
+  if (!prefs.languageDone && !prefs.profileDone) return <LanguageStep />
   if (!prefs.profileDone) return <ProfileStep />
   if (!prefs.pinDone) return <CreatePinStep onCreated={() => setUnlocked(true)} />
   if (!unlocked) return <LockScreen onUnlock={() => setUnlocked(true)} />

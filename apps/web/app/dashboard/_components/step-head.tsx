@@ -4,7 +4,7 @@ import s from "../dashboard.module.css";
 import { SetupDots } from "./setup-dots";
 
 /** Setup header: back (to fix a mistake) · progress dots · optional Skip. */
-export function StepHead({ step, onBack, onSkip }: { step: 1 | 2 | 3 | 4; onBack?: () => void; onSkip?: () => void }) {
+export function StepHead({ step, onBack, onSkip }: { step: 1 | 2 | 3 | 4 | 5; onBack?: () => void; onSkip?: () => void }) {
   return (
     <div className={s.stepHead}>
       <span>

@@ -1,9 +1,12 @@
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { ChevronLeft, Fingerprint, Wallet } from 'lucide-react-native'
+import * as Haptics from 'expo-haptics'
+import { ChevronLeft, ChevronRight, Fingerprint, Wallet } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Pressable, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, TextInput, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { Avatar, LogoTile, SetupDots } from '@/components/brand'
+import { PhantomLogo, SolflareLogo } from '@/components/wallet-logos'
+import { LanguageChoices, LanguageNote } from '@/features/onboarding/language'
 import { WelcomeArt } from '@/components/welcome-art'
 import { Button, ErrorText, Row, Screen, Txt } from '@/components/ui'
 import { AVATAR_COLORS, fonts, radius } from '@/constants/theme'
@@ -13,8 +16,8 @@ import { PinPad } from '@/features/lock/pin-pad'
 import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 import { formatError } from '@/utils/format-error'
 
-// First run: Welcome → Profile → PIN → Fingerprint → Connect → Rules → Funds (6 dotted steps after Welcome).
-export const SETUP_TOTAL = 6
+// First run: Welcome → Language → Profile → PIN → Fingerprint → Connect → Rules → Funds (7 dotted steps after Welcome).
+export const SETUP_TOTAL = 7
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/
 
 /** Back (to fix a mistake) · progress dots · optional Skip. */
@@ -88,6 +91,22 @@ export function WelcomeStep() {
   )
 }
 
+export function LanguageStep() {
+  const { prefs, set } = usePrefs()
+  return (
+    <Screen>
+      <StepHeader onBack={() => set({ welcomed: false })} step={1} />
+      <View style={{ gap: 6 }}>
+        <Txt variant="h1">Choose your language</Txt>
+        <Txt variant="muted">You can change it any time in Settings.</Txt>
+      </View>
+      <LanguageChoices onChange={(language) => set({ language })} value={prefs.language} />
+      <LanguageNote value={prefs.language} />
+      <Button onPress={() => set({ languageDone: true })} title="Continue" />
+    </Screen>
+  )
+}
+
 export function ProfileStep() {
   const p = usePalette()
   const { prefs, set } = usePrefs()
@@ -97,7 +116,7 @@ export function ProfileStep() {
 
   return (
     <Screen>
-      <StepHeader onBack={() => set({ welcomed: false })} onSkip={() => set({ avatar, profileDone: true })} step={1} />
+      <StepHeader onBack={() => set({ languageDone: false })} onSkip={() => set({ avatar, profileDone: true })} step={2} />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">Choose a username</Txt>
         <Txt variant="muted">It&apos;s how SpeakPay greets you. No real name or email needed.</Txt>
@@ -165,7 +184,7 @@ export function CreatePinStep({ onCreated }: { onCreated: () => void }) {
           if (first) setFirst(null)
           else set({ profileDone: false })
         }}
-        step={2}
+        step={3}
       />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">{first ? 'Confirm your PIN' : 'Create a 6-digit PIN'}</Txt>
@@ -222,7 +241,7 @@ export function BiometricStep() {
       <StepHeader
         onBack={() => void clearPin().then(() => set({ pinDone: false }))}
         onSkip={() => set({ biometric: false, biometricAsked: true })}
-        step={3}
+        step={4}
       />
       <View style={{ alignItems: 'center', gap: 24, paddingVertical: 40 }}>
         <View style={{ alignItems: 'center', backgroundColor: p.primarySoft, borderRadius: 64, height: 128, justifyContent: 'center', width: 128 }}>
@@ -249,6 +268,13 @@ export function BiometricStep() {
   )
 }
 
+type WalletId = 'phantom' | 'solflare'
+// Both use Mobile Wallet Adapter: Android opens the wallet (or asks which, if both are installed).
+const WALLETS: { id: WalletId; name: string; Logo: (p: { size?: number }) => React.ReactNode }[] = [
+  { id: 'phantom', name: 'Phantom', Logo: PhantomLogo },
+  { id: 'solflare', name: 'Solflare', Logo: SolflareLogo },
+]
+
 export function ConnectStep() {
   const p = usePalette()
   const { set } = usePrefs()
@@ -257,42 +283,72 @@ export function ConnectStep() {
   useEffect(() => {
     void biometricsAvailable().then(setCanBio)
   }, [])
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<WalletId | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const open = async (id: WalletId) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined)
+    setBusy(id)
+    setError(null)
+    try {
+      await connect()
+    } catch (e) {
+      setError(formatError(e))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   return (
     <Screen>
       <StepHeader
         // Back to the fingerprint step, or to the PIN if this phone has no fingerprint sensor.
         onBack={() => (canBio ? set({ biometricAsked: false }) : void clearPin().then(() => set({ pinDone: false, biometricAsked: false })))}
-        step={4}
+        step={5}
       />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">Connect your wallet</Txt>
         <Txt variant="muted">Your wallet is your account. You approve every change to your vault in it.</Txt>
       </View>
-      <View style={{ alignItems: 'center', paddingVertical: 32 }}>
+      <View style={{ alignItems: 'center', paddingVertical: 24 }}>
         <View style={{ alignItems: 'center', backgroundColor: p.primarySoft, borderRadius: 64, height: 128, justifyContent: 'center', width: 128 }}>
           <Wallet color={p.primary} size={60} strokeWidth={1.5} />
         </View>
       </View>
-      <Button
-        busy={busy}
-        onPress={async () => {
-          setBusy(true)
-          setError(null)
-          try {
-            await connect()
-          } catch (e) {
-            setError(formatError(e))
-          } finally {
-            setBusy(false)
-          }
-        }}
-        title="Connect Phantom or Solflare"
-      />
+      <View style={{ gap: 12 }}>
+        {WALLETS.map((w) => (
+          <Pressable
+            accessibilityLabel={`Connect ${w.name}`}
+            accessibilityRole="button"
+            accessibilityState={{ busy: busy === w.id, disabled: !!busy }}
+            disabled={!!busy}
+            key={w.id}
+            onPress={() => void open(w.id)}
+            style={({ pressed }) => ({
+              alignItems: 'center',
+              backgroundColor: p.surface,
+              borderColor: p.line,
+              borderRadius: 20,
+              borderWidth: 1,
+              flexDirection: 'row',
+              gap: 14,
+              minHeight: 72,
+              opacity: busy && busy !== w.id ? 0.5 : 1,
+              paddingHorizontal: 16,
+              transform: [{ scale: pressed ? 0.97 : 1 }],
+            })}
+          >
+            <w.Logo size={44} />
+            <View style={{ flex: 1 }}>
+              <Txt style={{ fontFamily: fonts.bold, fontSize: 17 }}>{busy === w.id ? `Opening ${w.name}…` : w.name}</Txt>
+              <Txt variant="small">Connect on Solana Devnet</Txt>
+            </View>
+            {busy === w.id ? <ActivityIndicator color={p.primary} /> : <ChevronRight color={p.textMuted} size={22} strokeWidth={2.25} />}
+          </Pressable>
+        ))}
+      </View>
       {error ? <ErrorText>{error}</ErrorText> : null}
-      <Txt variant="small">Set your wallet to Devnet first (Phantom: Settings → Developer Settings → Testnet Mode). Need test SOL? faucet.solana.com</Txt>
+      <Txt variant="small">If you have both wallets, Android asks which one to open. Set your wallet to Devnet first (Phantom: Settings → Developer Settings → Testnet Mode). Need test SOL? faucet.solana.com</Txt>
     </Screen>
   )
 }

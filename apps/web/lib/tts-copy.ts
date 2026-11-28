@@ -3,6 +3,9 @@
 const sol = (lamports: number) => `${Number((lamports / 1e9).toFixed(4))} SOL`;
 
 export const copy = {
+  awaitingApproval: (vendor: string, lamports: number) =>
+    `Verified. ${vendor} wants ${sol(lamports)}. Check the details and tap Proceed to pay.`,
+  cancelled: () => "Cancelled. Nothing was sent.",
   passed: (vendor: string, plan: string, lamports: number) =>
     `Verified. ${vendor}, ${plan}, ${sol(lamports)}. Paid inside your limits. The receipt is on-chain.`,
   injection: () =>

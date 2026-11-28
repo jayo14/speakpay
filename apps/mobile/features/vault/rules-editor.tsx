@@ -119,7 +119,12 @@ export function RulesEditor({ initial, initialTrusted, submitLabel, busy, onSubm
         </Animated.View>
       ) : null}
 
-      <Field invalid={!trustedOk} label="Who can it pay? (optional)" mono onChange={setTrusted} placeholder="Paste a wallet address — empty means anyone" value={trusted} />
+      <Field invalid={!trustedOk} label="Who can it pay? (optional)" mono onChange={setTrusted} placeholder="Paste a wallet address, or leave empty" value={trusted} />
+      <Txt variant="small">
+        {trusted.trim()
+          ? 'Locked to this wallet: your agent can only ever pay this address. Solana enforces it, so even a hacked agent can’t send money anywhere else.'
+          : 'Empty means any shop that passes SpeakPay’s checks. Paste one wallet address to lock payments to that wallet only — Solana enforces it.'}
+      </Txt>
 
       {!numbersOk ? <ErrorText>Per-payment must be above 0 and no more than the daily limit.</ErrorText> : null}
       {!trustedOk ? <ErrorText>That isn&apos;t a valid Solana wallet address.</ErrorText> : null}

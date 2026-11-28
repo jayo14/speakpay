@@ -19,7 +19,7 @@ export function ProfileStep({ onBack }: { onBack: () => void }) {
 
   return (
     <div className={s.content}>
-      <StepHead onBack={onBack} onSkip={() => setDone("1")} step={2} />
+      <StepHead onBack={onBack} onSkip={() => setDone("1")} step={3} />
       <div>
         <h1 className={s.h1}>Choose a username</h1>
         <p className={s.lead}>It&apos;s how SpeakPay greets you. No real name or email needed.</p>

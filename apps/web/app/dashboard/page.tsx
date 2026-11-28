@@ -19,11 +19,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const params = await searchParams;
   const readOnlyVault = validVault(params.vault);
   const initialTab = TABS.find((t) => t === params.tab) ?? "speak";
-  // Public merchant address for the demo allowlist prefill (PRD §2); never a secret.
-  const demoAllowlist = validVault(process.env.MERCHANT_CLEAN_WALLET?.trim()) ?? "";
   return (
     <SolanaProviders>
-      <Dashboard demoAllowlist={demoAllowlist} initialTab={initialTab} readOnlyVault={readOnlyVault} />
+      <Dashboard initialTab={initialTab} readOnlyVault={readOnlyVault} />
     </SolanaProviders>
   );
 }

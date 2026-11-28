@@ -10,7 +10,8 @@ export interface Prefs {
   username: string
   avatar: string
   theme: ThemePref
-  cancelWindow: string
+  language: string
+  languageDone: boolean
   biometric: boolean
   welcomed: boolean
   profileDone: boolean
@@ -23,7 +24,8 @@ const DEFAULTS: Prefs = {
   username: '',
   avatar: 'lavender',
   theme: 'system',
-  cancelWindow: '5',
+  language: 'en',
+  languageDone: false,
   biometric: false,
   welcomed: false,
   profileDone: false,

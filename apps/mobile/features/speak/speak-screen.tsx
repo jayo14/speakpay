@@ -30,6 +30,7 @@ import { ReceiptSheet } from '@/features/activity/receipt-sheet'
 import { apiPost, apiPostAudio } from '@/features/api/api-client'
 import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 import { describeRun, formatSol, type Tone } from '@/features/shared/describe-run'
+import { ApprovalBanner, ApprovalSheet, GoButton } from '@/features/speak/approval'
 import { playTts } from '@/features/speak/play-tts'
 import { useHoldToTalk } from '@/features/speak/use-hold-to-talk'
 import { useOwnerAction } from '@/features/vault/use-vault'
@@ -238,6 +239,11 @@ export function SpeakScreen({
   const [resultAt, setResultAt] = useState('')
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const [tapMode, setTapMode] = useState(false)
+  const [result, setResult] = useState<VoiceCommandResponse | null>(null)
+  const [pending, setPending] = useState<VoiceCommandResponse | null>(null)
+  const [bannerHidden, setBannerHidden] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [decideError, setDecideError] = useState<string | null>(null)
   const [micAt, setMicAt] = useState({ x: 0, y: 0 })
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pressedAt = useRef(0)
@@ -272,16 +278,40 @@ export function SpeakScreen({
   const command = useMutation({
     mutationFn: (uri: string) => apiPostAudio<VoiceCommandResponse>('/api/voice-command', uri, { vault_pda: vault.vault_pda, owner_pubkey: owner, client: 'mobile' }),
     onSuccess: (r) => {
+      void playTts(r.tts_audio_base64)
+      if (r.status === 'AWAITING_APPROVAL' && r.pending) {
+        // Nothing has moved yet: show the notification, then the details sheet and the PIN.
+        setPending(r)
+        setBannerHidden(false)
+        setDecideError(null)
+        return
+      }
+      setResult(r)
       setResultAt(new Date().toISOString())
       const tone = describeRun({ ...r, kind: 'voice' }).tone
       if (tone !== 'neutral') showResult(tone)
-      void playTts(r.tts_audio_base64)
       if (r.next_action === 'sign_freeze') freeze.mutate(r.run_id)
     },
     onSettled: () => {
       talk.clearWords()
       onRun()
     },
+  })
+  // Approve or cancel a held payment (PIN already checked on this phone for confirm).
+  const decide = useMutation({
+    mutationFn: (choice: 'confirm' | 'cancel') =>
+      apiPost<VoiceCommandResponse>(`/api/voice-command/${choice}`, { pending_id: pending!.pending!.pending_id, owner_pubkey: owner, client: 'mobile' }),
+    onSuccess: (r) => {
+      setPending(null)
+      setSheetOpen(false)
+      setResult(r)
+      setResultAt(new Date().toISOString())
+      const tone = describeRun({ ...r, kind: 'voice' }).tone
+      if (tone !== 'neutral') showResult(tone)
+      void playTts(r.tts_audio_base64)
+    },
+    onError: (e) => setDecideError(formatError(e)),
+    onSettled: onRun,
   })
   const onRecorded = useCallback((uri: string) => command.mutate(uri), [command])
   const talk = useHoldToTalk(onRecorded, { vaultPda: vault.vault_pda, owner, liveWords: prefs.liveWords })
@@ -291,10 +321,11 @@ export function SpeakScreen({
   }, [talk.level, level])
 
   const busy = command.isPending
-  const phase = talk.recording ? 'listening' : busy ? 'working' : flash ? 'done' : 'idle'
+  const waiting = pending?.pending ?? null
+  const phase = talk.recording ? 'listening' : busy ? 'working' : waiting ? 'approve' : flash ? 'done' : 'idle'
   const live = phase === 'listening' || phase === 'working'
   const st = vaultState(data, now)
-  const r = command.data
+  const r = result
   const d = r ? describeRun({ ...r, kind: 'voice' }) : null
 
   const onPressIn = () => {
@@ -305,6 +336,7 @@ export function SpeakScreen({
     }
     setFlash(null)
     setTapMode(false)
+    setPending(null)
     pressedAt.current = Date.now()
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined)
     void talk.start()
@@ -324,12 +356,14 @@ export function SpeakScreen({
       ? 'SpeakPay is listening…'
       : phase === 'working'
         ? 'Processing…'
-        : phase === 'done' && d
-          ? d.detail
+        : phase === 'approve'
+          ? 'Verified · waiting for your approval'
+          : phase === 'done' && d
+            ? d.detail
           : vault.is_frozen
             ? 'Your vault is frozen'
             : `${st.label} · ${formatSol(data.vault_funds_lamports)} in your vault`
-  const hint = phase === 'listening' ? (tapMode ? 'Tap send when you’re done, or ✕ to cancel' : 'Let go when you’re done') : phase === 'working' ? 'Checking the page and your limits' : 'Tap or hold to speak'
+  const hint = phase === 'listening' ? (tapMode ? 'Tap send when you’re done, or ✕ to cancel' : 'Let go when you’re done') : phase === 'working' ? 'Checking the page and your limits' : phase === 'approve' ? 'Nothing is sent until you approve with your PIN' : 'Tap or hold to speak'
 
   let say: React.ReactNode
   if (phase === 'done' && freeze.isSuccess) {
@@ -342,6 +376,15 @@ export function SpeakScreen({
             {w}{' '}
           </Animated.Text>
         ))}
+      </View>
+    )
+  } else if (phase === 'approve' && waiting) {
+    say = (
+      <View style={{ alignItems: 'center', gap: 14 }}>
+        <Txt style={{ fontFamily: fonts.bold, fontSize: 23, lineHeight: 30, textAlign: 'center' }}>
+          Ready to pay {waiting.vendor_name} {formatSol(waiting.amount_lamports)}
+        </Txt>
+        <GoButton onPress={() => setSheetOpen(true)} title="Proceed · check the details" />
       </View>
     )
   } else if (phase === 'listening') {
@@ -368,6 +411,7 @@ export function SpeakScreen({
 
   return (
     <>
+      {waiting && !bannerHidden && !sheetOpen ? <ApprovalBanner onDismiss={() => setBannerHidden(true)} onProceed={() => setSheetOpen(true)} pending={waiting} /> : null}
       <BalanceCard data={data} now={now} />
 
       <View style={{ alignItems: 'center', backgroundColor: p.surface, borderColor: p.line, borderRadius: 28, borderWidth: 1, gap: 12, overflow: 'hidden', paddingBottom: 22, paddingHorizontal: 18, paddingTop: 28 }}>
@@ -475,6 +519,20 @@ export function SpeakScreen({
         </Txt>
       </Card>
       <ReceiptSheet onClose={() => setReceipt(null)} receipt={receipt} />
+      {waiting ? (
+        <ApprovalSheet
+          busy={decide.isPending ? (decide.variables ?? null) : null}
+          error={decideError}
+          onCancel={() => decide.mutate('cancel')}
+          onClose={() => setSheetOpen(false)}
+          onConfirm={() => decide.mutate('confirm')}
+          open={sheetOpen}
+          pending={waiting}
+          spentToday={now - vault.window_start_ts < 86_400 ? vault.daily_spent_lamports : 0}
+          transcript={pending?.transcript ?? ''}
+          vault={vault}
+        />
+      ) : null}
     </>
   )
 }

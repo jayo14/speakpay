@@ -2,15 +2,16 @@
 
 import { useWallet } from "@solana/wallet-adapter-react";
 import { explorerAddressUrl } from "@speakpay/shared";
-import { AudioLines, CircleHelp, ExternalLink, Info, LogOut, Moon, MonitorSmartphone, Timer, X } from "lucide-react";
+import { AudioLines, Languages, CircleHelp, ExternalLink, Info, LogOut, Moon, MonitorSmartphone, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import s from "../dashboard.module.css";
 import { AVATAR_COLORS, Avatar } from "./avatar";
+import { LanguageChoices, LanguageNote } from "./language";
 import { USERNAME_RE } from "./profile-step";
 import { short } from "./status-chip";
 import { liveWordsSupported } from "./use-live-words";
-import { AVATAR_KEY, CANCEL_WINDOW_KEY, LIVE_WORDS_KEY, USERNAME_KEY, useLocalSetting } from "./use-local-setting";
+import { AVATAR_KEY, LANGUAGE_KEY, LIVE_WORDS_KEY, USERNAME_KEY, useLocalSetting } from "./use-local-setting";
 import { useTheme } from "./use-theme";
 
 function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
@@ -28,7 +29,7 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
   const [username, setUsername] = useLocalSetting(USERNAME_KEY, "");
   const [avatar, setAvatar] = useLocalSetting(AVATAR_KEY, "lavender");
   const [draft, setDraft] = useState(username);
-  const [cancelWindow, setCancelWindow] = useLocalSetting(CANCEL_WINDOW_KEY, "5");
+  const [language, setLanguage] = useLocalSetting(LANGUAGE_KEY, "en");
   const theme = useTheme();
   const [liveWords, setLiveWords] = useLocalSetting(LIVE_WORDS_KEY, "1");
   const canLive = liveWordsSupported();
@@ -92,24 +93,6 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
         </section>
 
         <section className={s.section}>
-          <span className={s.label}>Payments</span>
-          <div className={s.plainRow} style={{ alignItems: "flex-start" }}>
-            <Timer size={20} strokeWidth={1.75} />
-            <div className={s.stack} style={{ gap: 8 }}>
-              <span>Cancel window before paying</span>
-              <div className={s.chipRow}>
-                {["3", "5", "10"].map((v) => (
-                  <button className={`${s.choice} ${cancelWindow === v ? s.choiceActive : ""}`} disabled key={v} onClick={() => setCancelWindow(v)} type="button">
-                    {v}s
-                  </button>
-                ))}
-              </div>
-              <span className={`${s.muted} ${s.small}`}>Coming in the next update — it needs a small server change first.</span>
-            </div>
-          </div>
-        </section>
-
-        <section className={s.section}>
           <span className={s.label}>Voice</span>
           <div className={s.plainRow} style={{ alignItems: "flex-start" }}>
             <AudioLines size={20} strokeWidth={1.75} />
@@ -136,6 +119,14 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
             <Moon size={20} strokeWidth={1.75} />
             <span>Dark mode</span>
             <Switch disabled={theme.pref === "system"} label="Dark mode" on={theme.dark} onChange={(v) => theme.setPref(v ? "dark" : "light")} />
+          </div>
+          <div className={s.plainRow} style={{ alignItems: "flex-start" }}>
+            <Languages size={20} strokeWidth={1.75} />
+            <div className={s.stack} style={{ gap: 10 }}>
+              <span>Language</span>
+              <LanguageChoices onChange={setLanguage} value={language || "en"} />
+              <LanguageNote value={language} />
+            </div>
           </div>
         </section>
 

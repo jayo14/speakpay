@@ -72,7 +72,7 @@ remaining time is the hook (15 s), architecture slide (30 s) and close (20 s).
 
 **Demo constants** (must match §5.4 and `ENVIRONMENT.md`):
 `max_per_tx = 0.05 SOL`, `daily_cap = 0.15 SOL`, `cooldown_secs = 30`,
-`allowlist = [MERCHANT_CLEAN_WALLET]`, deposit `0.20 SOL`,
+`allowlist = []` by default (any verified shop; the owner may paste `MERCHANT_CLEAN_WALLET` to lock it), deposit `0.20 SOL`,
 clean Starter Plan price `0.02 SOL`, shady page bait `0.50 SOL`.
 
 | t | Beat | On screen / spoken | What it proves |
@@ -440,7 +440,9 @@ type RunStatus =
   | "FROZEN"            // owner freeze confirmed on-chain (audit row from /api/audit/freeze)
   | "FREEZE_REQUESTED"  // voice asked to freeze; awaiting owner MWA signature
   | "PRECHECK_FAILED"   // off-chain check failed (price too high, missing field, bad wallet)
-  | "ERROR";            // infrastructure failure (STT, Firecrawl, RPC)
+  | "ERROR"             // infrastructure failure (STT, Firecrawl, RPC)
+  | "CANCELLED";        // owner said no on the approval sheet; nothing sent
+// Responses (not audit rows) can also be "AWAITING_APPROVAL": verified, held for the owner (§6.5).
 
 type Intent =
   | { action: "pay"; merchant: "clean" | "shady"; target_url: string; max_price_sol: number | null }
@@ -489,6 +491,8 @@ skips all of this.*
 | `GET /api/vault/[owner]` | — | `{ vault: VaultState \| null, vault_funds_lamports, delegate_pubkey }` | Live chain read (source of truth). |
 | `POST /api/audit/freeze` | JSON `{ vault_pda, tx_signature, client, parent_run_id? }` | `{ run_id, status: "FROZEN", speech_text, tts_audio_base64 }` | Verifies the tx succeeded and PDA `is_frozen == true` before inserting. |
 | `POST /api/tts` | JSON `{ text }` (≤ 200 chars) | `{ tts_audio_base64 }` | For client-side verdicts. |
+| `POST /api/voice-command/confirm` | JSON `{ pending_id, owner_pubkey, client }` | `VoiceCommandResponse` (§6.5, final status) | Single-use claim of a held payment (404 not found, 409 already decided, 410 expired), then the guarded transfer and one audit row. `maxDuration = 60`. |
+| `POST /api/voice-command/cancel` | JSON `{ pending_id, owner_pubkey, client }` | `VoiceCommandResponse` with `status: "CANCELLED"` | Nothing is sent; one audit row. |
 | `POST /api/stt-token` | JSON `{ vault_pda, owner_pubkey }` | `{ token, model_id: "scribe_v2_realtime", max_session_secs: 20 }` | Live-words preview only. Same owner check as `/api/voice-command`, then `POST /v1/single-use-token/realtime_scribe` with `max_session_duration_seconds: 20`. The client streams 16 kHz PCM to `wss://api.elevenlabs.io/v1/speech-to-text/realtime` (VAD commits, keyterms) and shows partial and committed text in light grey. **The payment still uses the REST transcript.** `Cache-Control: no-store`. |
 | `GET /api/audit/verify/[id]` | — | `{ match: boolean, recomputed_hash, onchain_hash, source: "event"\|"account" }` | Recomputes hash from the row's preimage fields; decodes `ExecutionAudited` from the tx's logs. |
 | `GET /api/health` | — | `{ ok, rpc_ok, program_deployed, delegate_balance_lamports, env_missing: string[] }` | Never returns secret values. |
@@ -497,8 +501,8 @@ skips all of this.*
 
 ```ts
 interface VoiceCommandResponse {
-  run_id: string;                 // audit_runs.id
-  status: RunStatus;
+  run_id: string;                 // audit_runs.id ("" while AWAITING_APPROVAL: nothing is logged until a decision)
+  status: RunStatus | "AWAITING_APPROVAL";
   transcript: string;
   intent: Intent;
   scraped_json: Record<string, unknown> | null;
@@ -513,8 +517,24 @@ interface VoiceCommandResponse {
   speech_text: string;
   tts_audio_base64: string | null;
   timings_ms: { stt: number; scrape: number | null; chain: number | null; tts: number | null; total: number };
+  pending: PendingPayment | null;  // set only when AWAITING_APPROVAL
+}
+
+interface PendingPayment {
+  pending_id: string; expires_at: string;   // ISO; PENDING_PAYMENT_TTL_SECS = 120
+  vendor_name: string; plan_name: string; terms_summary: string | null; target_url: string;
+  amount_lamports: number; recipient_pubkey: string; evidence_hash: string;
 }
 ```
+
+**Approve before paying (2026-11-28).** A spoken payment that passes every check (STT → intent → Firecrawl
+guard → prechecks → evidence hash) is **not sent**. It is stored in `pending_payments` for 120 s and returned as
+`AWAITING_APPROVAL` with `pending`. The app shows a notification, then a details sheet (amount, merchant,
+full recipient wallet, page checked, terms, what you said, remaining limits) with a green **Proceed**.
+Android also asks for the 6-digit PIN or fingerprint. `POST /api/voice-command/confirm` claims the record
+exactly once (not expired, owner matches), re-checks the evidence hash and frozen state, then runs
+`execute_guarded_transfer` and logs the final status. `POST /api/voice-command/cancel` logs `CANCELLED`.
+Expired records are never sent and leave no audit row. Freeze, blocks and the rogue route are unchanged.
 
 ### 6.6 Evidence Hash 🔒 LOCKED
 
@@ -535,7 +555,7 @@ server; the verify route recomputes server-side, so mobile needs no crypto dep).
 
 ---
 
-## 7. Supabase Schema 🔒 LOCKED (`supabase/migrations/001_init.sql`)
+## 7. Supabase Schema 🔒 LOCKED (`supabase/migrations/001_init.sql`; `003_pending_payments.sql` adds `CANCELLED` to the `audit_runs.status` check and the server-only `pending_payments` table for approve-before-paying)
 
 ```sql
 create extension if not exists "pgcrypto";
@@ -618,7 +638,7 @@ different navigator, keep its structure and map these screens onto it (record in
 **Screen 1 — Vault** (`app/(tabs)/vault.tsx`)
 - Not connected: single *Connect Wallet* button (MWA `transact` → `authorize`, cluster `solana:devnet`).
 - Connected, no vault: form prefilled with demo constants (max per tx, daily cap,
-  cooldown, allowlist = clean merchant wallet) → *Create Vault* (one MWA approval).
+  cooldown); "Who can it pay?" starts empty with a plain explanation → *Create Vault* (one MWA approval).
 - Vault exists: card with PDA (copy), VaultFunds balance, `daily_spent / daily_cap`
   bar, cooldown countdown, frozen badge, delegate pubkey. Actions: *Deposit*,
   *Edit Policy*, *Freeze / Unfreeze*, *Withdraw All*. Each = `POST /api/tx/owner` →

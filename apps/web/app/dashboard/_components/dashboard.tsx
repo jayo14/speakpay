@@ -9,6 +9,7 @@ import s from "../dashboard.module.css";
 import { ActivityRow, ActivityView } from "./activity-view";
 import { Avatar } from "./avatar";
 import { ConnectCard } from "./connect-card";
+import { LanguageStep } from "./language";
 import { Logo } from "./logo";
 import { ProfileStep } from "./profile-step";
 import { receiptFromRow, type Receipt } from "./receipt";
@@ -124,11 +125,9 @@ function BellMenu({ rows, onOpen }: { rows: AuditRunRow[]; onOpen: (r: AuditRunR
 
 export function Dashboard({
   readOnlyVault,
-  demoAllowlist,
   initialTab,
 }: {
   readOnlyVault: string | null;
-  demoAllowlist: string;
   initialTab: Tab;
 }) {
   const { publicKey, disconnect } = useWallet();
@@ -138,7 +137,7 @@ export function Dashboard({
   const [dir, setDir] = useState(1);
   const [drawer, setDrawer] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
-  const [started, setStarted] = useState(false);
+  const [entry, setEntry] = useState<"welcome" | "language" | "connect">("welcome");
   const [query, setQuery] = useState("");
   const [bellReceipt, setBellReceipt] = useState<Receipt | null>(null);
   const [username] = useLocalSetting(USERNAME_KEY, "");
@@ -189,18 +188,19 @@ export function Dashboard({
   }
 
   // First screen for anyone not connected yet.
-  if (!owner && !started) return <Welcome onStart={() => setStarted(true)} />;
+  if (!owner && entry === "welcome") return <Welcome onStart={() => setEntry("language")} />;
 
   const setupDone = !!data?.vault && (data.vault_funds_lamports > 0 || data.vault.tx_count > 0);
   const inSetup = !owner || profileDone !== "1" || (!!data && !setupDone);
 
-  // First-run flow: Welcome → Connect → Profile → Rules → Funds, each with a back button.
+  // First-run flow: Welcome → Language → Connect → Profile → Rules → Funds, each with a back button.
   let body: React.ReactNode;
-  if (!owner) body = <ConnectCard onBack={() => setStarted(false)} />;
+  if (!owner && entry === "language") body = <LanguageStep onBack={() => setEntry("welcome")} onDone={() => setEntry("connect")} />;
+  else if (!owner) body = <ConnectCard onBack={() => setEntry("language")} />;
   else if (profileDone !== "1") body = <ProfileStep onBack={() => void disconnect()} />;
   else if (!data) body = <p className={s.muted}>{vault.error ?? "Reading your vault from Solana…"}</p>;
   else if (tab === "vault" || !setupDone)
-    body = <VaultView data={data} demoAllowlist={demoAllowlist} onBackToProfile={() => setProfileDone("")} onChanged={vault.refresh} username={username} />;
+    body = <VaultView data={data} onBackToProfile={() => setProfileDone("")} onChanged={vault.refresh} username={username} />;
   else if (tab === "activity") body = <ActivityView error={feed.error} live={feed.live} query={query} rows={feed.rows} />;
   else
     body = (
@@ -331,7 +331,7 @@ export function Dashboard({
           {showNav ? <BellMenu onOpen={(r) => setBellReceipt(receiptFromRow(r))} rows={feed.rows} /> : null}
         </header>
 
-        <div className={s.view} key={inSetup ? `setup:${!owner}:${profileDone}:${!!data?.vault}` : activeTab} style={{ ["--dir" as string]: dir }}>
+        <div className={s.view} key={inSetup ? `setup:${!owner}:${entry}:${profileDone}:${!!data?.vault}` : activeTab} style={{ ["--dir" as string]: dir }}>
           {body}
         </div>
       </main>

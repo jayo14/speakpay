@@ -10,7 +10,6 @@ import { IceCube, LogoMark } from '@/components/brand'
 import { GradientFill } from '@/components/visuals'
 import { TonePill } from '@/components/tone-icon'
 import { Button, Card, ErrorText, Row, Txt } from '@/components/ui'
-import { AppConfig } from '@/constants/app-config'
 import { fonts, HOLO } from '@/constants/theme'
 import { StepHeader } from '@/features/onboarding/onboarding-steps'
 import { usePrefs } from '@/features/prefs/prefs-provider'
@@ -43,7 +42,7 @@ export function RulesStep() {
   const { disconnect } = useMobileWallet()
   return (
     <>
-      <StepHeader onBack={() => void disconnect()} step={5} />
+      <StepHeader onBack={() => void disconnect()} step={6} />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">Set your spending rules</Txt>
         <Txt variant="muted">Solana enforces these limits — not the AI. You can change them any time.</Txt>
@@ -51,7 +50,7 @@ export function RulesStep() {
       <RulesEditor
         busy={action.isPending}
         initial={PRESETS[1]!.rules}
-        initialTrusted={AppConfig.merchantCleanWallet}
+        initialTrusted=""
         onSubmit={(r, allowlist) =>
           action.mutate({ action: 'init', params: { max_per_tx_lamports: r.maxPerTxLamports, daily_cap_lamports: r.dailyCapLamports, cooldown_secs: r.cooldownSecs, allowlist } })
         }
@@ -71,7 +70,7 @@ export function FundsStep({ data }: { data: VaultReadResponse }) {
   if (editing)
     return (
       <>
-        <StepHeader onBack={() => setEditing(false)} step={5} />
+        <StepHeader onBack={() => setEditing(false)} step={6} />
         <View style={{ gap: 6 }}>
           <Txt variant="h1">Change your spending rules</Txt>
           <Txt variant="muted">Your vault is already created. Pick new limits and approve the change in your wallet.</Txt>
@@ -97,7 +96,7 @@ export function FundsStep({ data }: { data: VaultReadResponse }) {
     )
   return (
     <>
-      <StepHeader onBack={() => setEditing(true)} step={6} />
+      <StepHeader onBack={() => setEditing(true)} step={7} />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">Add funds</Txt>
         <Txt variant="muted">Move Devnet SOL from your wallet into your vault. Your agent can only spend what&apos;s here.</Txt>
