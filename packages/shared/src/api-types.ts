@@ -7,7 +7,20 @@ export type ClientKind = "mobile" | "web" | "api";
 export type RunKind = "voice" | "rogue" | "freeze";
 export type Merchant = "clean" | "shady";
 
+export type VoiceIntentAction = "PAY_URL" | "SEARCH_AND_PAY" | "FREEZE_VAULT" | "UNSUPPORTED";
+
+export interface VoiceIntent {
+  action: VoiceIntentAction;
+  execute_payment: boolean;
+  target_url: string | null;
+  search_query: string | null;
+  item_name: string | null;
+  max_willing_sol: number | null;
+  reason: string;
+}
+
 export type Intent =
+  | VoiceIntent
   | { action: "pay"; merchant: Merchant; target_url: string; max_price_sol: number | null }
   | { action: "freeze" }
   | { action: "unknown" };
@@ -15,7 +28,10 @@ export type Intent =
 /** Firecrawl JSON extraction schema result (PRD §5.3). */
 export interface ScrapedPayment {
   vendor_name: string | null;
+  item_name: string | null;
   plan_name: string | null;
+  price_amount: number | null;
+  price_currency: string | null;
   price_sol: number | null;
   recipient_wallet: string | null;
   terms_summary: string | null;
