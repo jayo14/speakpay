@@ -1,9 +1,11 @@
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { ChevronLeft, Fingerprint, Wallet } from 'lucide-react-native'
+import * as Haptics from 'expo-haptics'
+import { ChevronLeft, ChevronRight, Fingerprint, Wallet } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Pressable, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, TextInput, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { Avatar, LogoTile, SetupDots } from '@/components/brand'
+import { PhantomLogo, SolflareLogo } from '@/components/wallet-logos'
 import { WelcomeArt } from '@/components/welcome-art'
 import { Button, ErrorText, Row, Screen, Txt } from '@/components/ui'
 import { AVATAR_COLORS, fonts, radius } from '@/constants/theme'
@@ -249,6 +251,13 @@ export function BiometricStep() {
   )
 }
 
+type WalletId = 'phantom' | 'solflare'
+// Both use Mobile Wallet Adapter: Android opens the wallet (or asks which, if both are installed).
+const WALLETS: { id: WalletId; name: string; Logo: (p: { size?: number }) => React.ReactNode }[] = [
+  { id: 'phantom', name: 'Phantom', Logo: PhantomLogo },
+  { id: 'solflare', name: 'Solflare', Logo: SolflareLogo },
+]
+
 export function ConnectStep() {
   const p = usePalette()
   const { set } = usePrefs()
@@ -257,8 +266,21 @@ export function ConnectStep() {
   useEffect(() => {
     void biometricsAvailable().then(setCanBio)
   }, [])
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<WalletId | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const open = async (id: WalletId) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined)
+    setBusy(id)
+    setError(null)
+    try {
+      await connect()
+    } catch (e) {
+      setError(formatError(e))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   return (
     <Screen>
@@ -271,28 +293,45 @@ export function ConnectStep() {
         <Txt variant="h1">Connect your wallet</Txt>
         <Txt variant="muted">Your wallet is your account. You approve every change to your vault in it.</Txt>
       </View>
-      <View style={{ alignItems: 'center', paddingVertical: 32 }}>
+      <View style={{ alignItems: 'center', paddingVertical: 24 }}>
         <View style={{ alignItems: 'center', backgroundColor: p.primarySoft, borderRadius: 64, height: 128, justifyContent: 'center', width: 128 }}>
           <Wallet color={p.primary} size={60} strokeWidth={1.5} />
         </View>
       </View>
-      <Button
-        busy={busy}
-        onPress={async () => {
-          setBusy(true)
-          setError(null)
-          try {
-            await connect()
-          } catch (e) {
-            setError(formatError(e))
-          } finally {
-            setBusy(false)
-          }
-        }}
-        title="Connect Phantom or Solflare"
-      />
+      <View style={{ gap: 12 }}>
+        {WALLETS.map((w) => (
+          <Pressable
+            accessibilityLabel={`Connect ${w.name}`}
+            accessibilityRole="button"
+            accessibilityState={{ busy: busy === w.id, disabled: !!busy }}
+            disabled={!!busy}
+            key={w.id}
+            onPress={() => void open(w.id)}
+            style={({ pressed }) => ({
+              alignItems: 'center',
+              backgroundColor: p.surface,
+              borderColor: p.line,
+              borderRadius: 20,
+              borderWidth: 1,
+              flexDirection: 'row',
+              gap: 14,
+              minHeight: 72,
+              opacity: busy && busy !== w.id ? 0.5 : 1,
+              paddingHorizontal: 16,
+              transform: [{ scale: pressed ? 0.97 : 1 }],
+            })}
+          >
+            <w.Logo size={44} />
+            <View style={{ flex: 1 }}>
+              <Txt style={{ fontFamily: fonts.bold, fontSize: 17 }}>{busy === w.id ? `Opening ${w.name}…` : w.name}</Txt>
+              <Txt variant="small">Connect on Solana Devnet</Txt>
+            </View>
+            {busy === w.id ? <ActivityIndicator color={p.primary} /> : <ChevronRight color={p.textMuted} size={22} strokeWidth={2.25} />}
+          </Pressable>
+        ))}
+      </View>
       {error ? <ErrorText>{error}</ErrorText> : null}
-      <Txt variant="small">Set your wallet to Devnet first (Phantom: Settings → Developer Settings → Testnet Mode). Need test SOL? faucet.solana.com</Txt>
+      <Txt variant="small">If you have both wallets, Android asks which one to open. Set your wallet to Devnet first (Phantom: Settings → Developer Settings → Testnet Mode). Need test SOL? faucet.solana.com</Txt>
     </Screen>
   )
 }
