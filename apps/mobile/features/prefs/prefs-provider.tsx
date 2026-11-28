@@ -16,6 +16,7 @@ export interface Prefs {
   profileDone: boolean
   pinDone: boolean
   biometricAsked: boolean
+  liveWords: boolean
 }
 
 const DEFAULTS: Prefs = {
@@ -28,6 +29,7 @@ const DEFAULTS: Prefs = {
   profileDone: false,
   pinDone: false,
   biometricAsked: false,
+  liveWords: true,
 }
 
 const KEY = 'speakpay.prefs.v1'

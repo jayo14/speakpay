@@ -28,7 +28,7 @@ import { ActivityRow } from '@/features/activity/activity-screen'
 import { receiptFromRow, receiptFromVoice, type Receipt } from '@/features/activity/receipt'
 import { ReceiptSheet } from '@/features/activity/receipt-sheet'
 import { apiPost, apiPostAudio } from '@/features/api/api-client'
-import { usePalette } from '@/features/prefs/prefs-provider'
+import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 import { describeRun, formatSol, type Tone } from '@/features/shared/describe-run'
 import { playTts } from '@/features/speak/play-tts'
 import { useHoldToTalk } from '@/features/speak/use-hold-to-talk'
@@ -231,6 +231,7 @@ export function SpeakScreen({
   onRun: () => void
 }) {
   const p = usePalette()
+  const { prefs } = usePrefs()
   const vault = data.vault!
   const now = useNow()
   const [flash, setFlash] = useState<Result | null>(null)
@@ -277,10 +278,13 @@ export function SpeakScreen({
       void playTts(r.tts_audio_base64)
       if (r.next_action === 'sign_freeze') freeze.mutate(r.run_id)
     },
-    onSettled: onRun,
+    onSettled: () => {
+      talk.clearWords()
+      onRun()
+    },
   })
   const onRecorded = useCallback((uri: string) => command.mutate(uri), [command])
-  const talk = useHoldToTalk(onRecorded)
+  const talk = useHoldToTalk(onRecorded, { vaultPda: vault.vault_pda, owner, liveWords: prefs.liveWords })
 
   useEffect(() => {
     level.set(withTiming(talk.level, { duration: 90 }))
@@ -341,9 +345,19 @@ export function SpeakScreen({
       </View>
     )
   } else if (phase === 'listening') {
-    say = <Txt style={{ color: 'rgba(236,228,255,0.5)', fontFamily: fonts.semibold, fontSize: 23, textAlign: 'center' }}>Speak now…</Txt>
+    // Words ElevenLabs has committed are bright; the ones still forming are light grey.
+    say =
+      talk.words.firm || talk.words.guess ? (
+        <Txt style={{ fontFamily: fonts.semibold, fontSize: 23, lineHeight: 30, textAlign: 'center' }}>
+          {talk.words.firm ? <Txt style={{ color: 'rgba(246,241,255,0.95)', fontFamily: fonts.semibold, fontSize: 23 }}>{talk.words.firm} </Txt> : null}
+          <Txt style={{ color: 'rgba(236,228,255,0.5)', fontFamily: fonts.semibold, fontSize: 23 }}>{talk.words.guess}</Txt>
+        </Txt>
+      ) : (
+        <Txt style={{ color: 'rgba(236,228,255,0.5)', fontFamily: fonts.semibold, fontSize: 23, textAlign: 'center' }}>Speak now…</Txt>
+      )
   } else if (phase === 'working') {
-    say = <PulseText color="rgba(246,241,255,0.85)" text="Processing what you said…" />
+    const heard = `${talk.words.firm} ${talk.words.guess}`.trim()
+    say = <PulseText color="rgba(246,241,255,0.85)" text={heard || 'Processing what you said…'} />
   } else {
     say = (
       <Txt style={{ color: p.textMuted, fontFamily: fonts.semibold, fontSize: 22, lineHeight: 29, textAlign: 'center' }}>

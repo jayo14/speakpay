@@ -1,6 +1,6 @@
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import * as WebBrowser from 'expo-web-browser'
-import { CircleHelp, Fingerprint, Info, Lock, LogOut, MonitorSmartphone, Moon, Timer, X } from 'lucide-react-native'
+import { AudioLines, CircleHelp, Fingerprint, Info, Lock, LogOut, MonitorSmartphone, Moon, Timer, X } from 'lucide-react-native'
 import { PropsWithChildren, useEffect, useState } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
 import { Avatar } from '@/components/brand'
@@ -112,6 +112,17 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
         </View>
         <Txt style={{ paddingLeft: 32 }} variant="small">
           Coming in the next update — it needs a small server change first.
+        </Txt>
+      </Section>
+
+      <Section title="Voice">
+        <Line
+          icon={icon(AudioLines)}
+          label="Show my words as I speak"
+          right={<Toggle label="Show my words as I speak" on={prefs.liveWords} onChange={(v) => set({ liveWords: v })} />}
+        />
+        <Txt style={{ paddingLeft: 32 }} variant="small">
+          Uses ElevenLabs real-time speech, the same service that hears your payments. The payment always uses the final transcript.
         </Txt>
       </Section>
 
