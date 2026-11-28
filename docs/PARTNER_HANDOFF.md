@@ -1,41 +1,74 @@
 # Backend Handoff from the Frontend Redesign
 
-The redesign (`claude/frontend-ux-redesign`) changes **only frontend files**. These items need backend
-work before their UI can be switched on. Nothing below has been implemented.
+Branch `claude/frontend-ux-redesign` → PR #9. The redesign started as frontend-only, but two backend
+changes were made in this PR at the product owner's request. Please review them, run the migration,
+and test with real keys.
 
-## 1. Cancel countdown before paying (decided — needed for the feature)
+## ✅ Already built in PR #9 (please review)
 
-**User story:** after speaking, the user sees "Paying Dev3pack 0.02 SOL in 5… Cancel / Pay now", and nothing moves until the countdown ends. The window (3/5/10 s) is a setting in Profile & settings, already in the UI but disabled.
+### A. Approve before paying (replaces the old "cancel countdown" idea)
+A spoken payment is **no longer sent straight away**. Flow:
+`/api/voice-command` → STT → intent → Firecrawl guard → prechecks → evidence hash → **held** →
+answers `status: "AWAITING_APPROVAL"` with a `pending` object (amount, merchant, full recipient wallet,
+page, terms, evidence hash, `expires_at`). The app shows a notification → details sheet → green
+**Proceed** (Android also asks for the 6-digit PIN or fingerprint) → `POST /api/voice-command/confirm`.
+"Cancel payment" → `POST /api/voice-command/cancel`.
 
-**Why the backend:** `/api/voice-command` currently transcribes, verifies and pays in one request, so the client can't insert a pause.
+- Files: `apps/web/app/api/voice-command/route.ts`, `.../confirm/route.ts`, `.../cancel/route.ts`,
+  `apps/web/lib/pending.ts` (store + single-use claim), `apps/web/lib/voice-run.ts` (shared audit + TTS +
+  response), `apps/web/lib/tts-copy.ts` (2 new lines), `packages/shared` (`VoiceStatus`, `PendingPayment`,
+  `PENDING_PAYMENT_TTL_SECS = 120`, `RUN_STATUSES` + `CANCELLED`).
+- Confirm is single use: an atomic `update … where state = 'pending' and expires_at > now()` claim. Errors:
+  404 not found / wrong owner, 409 already decided, 410 expired. It re-derives the evidence hash from the
+  stored preimage (409 `EVIDENCE_MISMATCH` if it differs) and re-checks `is_frozen` before sending.
+- No audit row is written while a payment waits; the decision writes exactly one (`PASSED`,
+  `ONCHAIN_REJECTED`, `ERROR`, `PRECHECK_FAILED` if frozen meanwhile, or `CANCELLED`). Expired = nothing sent,
+  no row.
+- Unchanged: freeze, blocked pages, prechecks and `/api/simulate-rogue` (still immediate).
 
-**Proposed shape:**
-- `POST /api/voice-command` runs everything up to the evidence hash, stores a **pending payment** (single-use, expires after ~60 s, bound to vault + amount + recipient + hash), and returns `status: "PENDING"` + `pending_id` + `expires_at` + the TTS line "Paying … in N seconds".
-- `POST /api/voice-command/confirm { pending_id }` → signs and sends `execute_guarded_transfer`, then writes the audit row as today.
-- `POST /api/voice-command/cancel { pending_id }` → audit row `CANCELLED` (new status: needs `RunStatus` + the `audit_runs` check constraint).
-- Fail closed: if confirm never arrives, the pending payment expires and nothing is sent.
-- `/api/simulate-rogue` stays immediate (it must reach the chain to prove the guardrail).
+**You need to run:** `supabase/migrations/003_pending_payments.sql` (`pnpm db:push`). It adds `CANCELLED`
+to the `audit_runs.status` check and creates `pending_payments` (RLS on, no policies, service role only,
+not in Realtime). **Until it runs, every spoken payment fails with `PENDING_WRITE_FAILED`.**
 
-**Frontend follow-up once shipped:** countdown card on Speak, then enable the setting.
+### B. Live words while you talk: `POST /api/stt-token`
+Mints an ElevenLabs single-use `realtime_scribe` token (20 s session cap) for the owner of a real vault;
+clients stream 16 kHz PCM to Scribe v2 Realtime for the grey "words as you speak" preview. Display only;
+the payment still uses the REST transcript. Files: `apps/web/app/api/stt-token/route.ts`,
+`apps/web/lib/elevenlabs.ts` (`createLiveSttToken`), `packages/shared/src/live-stt.ts`. AGENTS.md §5.3 was
+amended to allow this one WebSocket use. No new env vars (uses `ELEVENLABS_API_KEY`).
+Note: ElevenLabs STT usage roughly doubles (live preview + final transcript).
 
-## 2. Pay by wallet address (typed, not spoken)
+### C. Android now uploads WAV
+The phone records with `@siteed/audio-studio` (16 kHz mono WAV, sent as `command.wav`, `audio/wav`)
+instead of M4A. Please confirm `/api/voice-command` + ElevenLabs STT accept it in a real run.
 
-Some people won't want to speak a payment. Nobody can say a 44-character address, so the UI would offer **"Pay someone" → paste/scan address + amount → confirm**. Today no route lets the agent pay an arbitrary recipient chosen by the owner (only `/api/voice-command`, which pays the scraped merchant, and the fixed-recipient rogue test). Needs a route such as `POST /api/pay-address { vault_pda, recipient, amount_lamports }` (owner-authenticated) that runs the same prechecks + `execute_guarded_transfer`, and an audit `kind` for it. The on-chain allowlist still applies. Until then the frontend shows nothing for it.
+## Please test with real keys
+1. Run migration 003. 2. Speak a Dev3pack payment → the sheet shows the right wallet and amount →
+Proceed → PASSED with a real signature. 3. Cancel one → `CANCELLED` row. 4. Wait 2 minutes → Proceed is
+disabled and confirm returns 410. 5. Confirm the same `pending_id` twice → 409. 6. Live words appear while
+speaking (web and Android).
 
-## 3. Payment notifications (idea, needs decision)
+## Still open (not built)
 
-Push on Android needs the Expo push token stored per wallet and a sender triggered on each audit row; email fallback needs an email address (not collected today), a provider and opt-in. Watch out: `audit_runs` is public-read, so don't put contact details there.
+1. **Pay by wallet address** (typed, not spoken): a route such as `POST /api/pay-address
+   { vault_pda, recipient, amount_lamports }` (owner-authenticated) running the same prechecks +
+   approval + `execute_guarded_transfer`, with its own audit `kind`. The on-chain allowlist still applies.
+2. **Payment notifications outside the app** (push / email): needs the Expo push token per wallet, a sender
+   on each audit row, and an opt-in. Don't put contact details in `audit_runs` (public read).
+3. **Languages**: the app now has a language preference (English; Yorùbá, Igbo, Spanish, French "coming soon"),
+   saved on the device only. Making one real needs an STT language hint, a TTS voice test (`eleven_v3`) and
+   intent parsing in that language.
+4. Later ideas (`docs/IDEAS.md`): global unique @usernames, saved payees.
 
-## 4. Optional, for later ideas (`docs/IDEAS.md`)
-
-- Global unique @usernames: a table + uniqueness check (the username is device-only today).
-- Saved payees: storage + parser support for "Send <name> <amount>".
-- Yorùbá: STT language hint, `eleven_v3` TTS test, Yorùbá intent parsing.
+## Changed defaults
+- "Who can it pay?" now starts **empty** (any shop that passes the checks). The owner can paste one wallet to
+  lock payments to it. PRD §2 demo constants were updated to match.
+- The "Cancel window before paying" setting was removed (replaced by approve-before-paying).
 
 ## Not needed from backend
-
-App lock (PIN + fingerprint), light/dark, receipts, plain-language activity, presets, avatars and the settings drawer are all frontend-only.
+App lock (PIN + fingerprint), light/dark, language picker, receipts, plain-language activity, presets,
+avatars and the settings drawer are all frontend-only.
 
 ## FYI: one-line frontend change to `apps/mobile/polyfill.js`
-
-`TurboModuleRegistry.get(...)` → `TurboModuleRegistry?.get?.(...)` so the screens can also render in a browser (used for design screenshots). Behaviour on Android is unchanged.
+`TurboModuleRegistry.get(...)` → `TurboModuleRegistry?.get?.(...)` so the screens can also render in a
+browser (used for design screenshots). Behaviour on Android is unchanged.
