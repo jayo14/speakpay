@@ -1,5 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
-import { solToLamports, type ClientKind, type ScrapedPayment } from "@speakpay/shared";
+import { solToLamports, type ClientKind, type ScrapedPayment, type Timings } from "@speakpay/shared";
 import { evidenceHashHex } from "@speakpay/shared/evidence";
 
 import { ElevenLabsError, transcribe } from "@/lib/elevenlabs";
@@ -22,7 +22,7 @@ const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 // approval (AWAITING_APPROVAL). /confirm then runs execute_guarded_transfer; /cancel logs CANCELLED (PRD §3.1, §6.4).
 export async function POST(req: Request) {
   const t0 = Date.now();
-  const timings = { stt: 0, scrape: null as number | null, chain: null as number | null, tts: null as number | null, total: 0 };
+  const timings: Timings = { stt: 0, scrape: null, chain: null, tts: null, total: 0 };
 
   try {
     const form = await req.formData().catch(() => {
@@ -60,7 +60,9 @@ export async function POST(req: Request) {
     }
 
     // 2. Intent — transcript only.
-    const { intent } = await resolveIntent(transcript, appUrl);
+    const { intent, via, ms: intentMs } = await resolveIntent(transcript, appUrl);
+    timings.intent = intentMs;
+    if (via !== "grammar") console.info(`intent via ${via} in ${intentMs} ms`);
     if (intent.action === "freeze") {
       // Owner-only: the client signs toggle_freeze via MWA, then calls /api/audit/freeze.
       return finish({ status: "FREEZE_REQUESTED", transcript, intent, speech: copy.freezeRequested(), nextAction: "sign_freeze" });

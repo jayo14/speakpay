@@ -25,9 +25,9 @@ export type ServerEnvName = (typeof REQUIRED_SERVER_ENV)[number];
 /** Names (never values) of required variables that are unset or empty. */
 export function missingEnv(): string[] {
   const missing: string[] = REQUIRED_SERVER_ENV.filter((k) => !process.env[k]?.trim());
-  if (process.env.INTENT_LLM_ENABLED === "true" && !process.env.ANTHROPIC_API_KEY?.trim()) {
-    missing.push("ANTHROPIC_API_KEY");
-  }
+  // The intent LLM needs at least one provider key: Groq (primary), NVIDIA NIM or Anthropic (failover).
+  const anyLlmKey = ["GROQ_API_KEY", "NVIDIA_API_KEY", "ANTHROPIC_API_KEY"].some((k) => process.env[k]?.trim());
+  if (process.env.INTENT_LLM_ENABLED === "true" && !anyLlmKey) missing.push("GROQ_API_KEY");
   return missing;
 }
 

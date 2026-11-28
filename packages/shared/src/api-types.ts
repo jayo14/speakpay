@@ -27,6 +27,7 @@ export interface ApiError {
 
 export interface Timings {
   stt: number;
+  intent?: number; // ms spent understanding the command (grammar, or grammar + LLM)
   scrape: number | null;
   chain: number | null;
   tts: number | null;
