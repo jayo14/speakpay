@@ -1,4 +1,4 @@
-import type { AuditRunRow } from '@speakpay/shared'
+import { getStrings, type AuditRunRow } from '@speakpay/shared'
 import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
@@ -9,7 +9,7 @@ import { Card, ErrorText, Row, Txt } from '@/components/ui'
 import { fonts } from '@/constants/theme'
 import { receiptFromRow, type Receipt } from '@/features/activity/receipt'
 import { ReceiptSheet } from '@/features/activity/receipt-sheet'
-import { usePalette } from '@/features/prefs/prefs-provider'
+import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 import { describeRun, formatSol, type Tone } from '@/features/shared/describe-run'
 
 function timeLabel(iso: string) {
@@ -66,6 +66,8 @@ const FILTERS: { id: Filter; label: string }[] = [
 // Activity: every payment, block and freeze in plain language, grouped by day. Tap a row for its receipt.
 export function ActivityScreen({ rows, error, live }: { rows: AuditRunRow[]; error: string | null; live: boolean }) {
   const p = usePalette()
+  const { prefs } = usePrefs()
+  const t = getStrings(prefs.language).activity
   const [open, setOpen] = useState<Receipt | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
 
@@ -84,6 +86,7 @@ export function ActivityScreen({ rows, error, live }: { rows: AuditRunRow[]; err
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {FILTERS.map((f) => {
             const on = filter === f.id
+            const label = f.id === 'all' ? t.all : f.id === 'paid' ? t.paid : f.id === 'blocked' ? t.stopped : t.frozen
             return (
               <Pressable
                 accessibilityRole="button"
@@ -95,13 +98,13 @@ export function ActivityScreen({ rows, error, live }: { rows: AuditRunRow[]; err
                 }}
                 style={({ pressed }) => ({ backgroundColor: on ? p.text : p.surface, borderRadius: 19, paddingHorizontal: 15, paddingVertical: 9, transform: [{ scale: pressed ? 0.94 : 1 }] })}
               >
-                <Txt style={{ color: on ? p.bg : p.textMuted, fontFamily: fonts.semibold, fontSize: 14 }}>{f.label}</Txt>
+                <Txt style={{ color: on ? p.bg : p.textMuted, fontFamily: fonts.semibold, fontSize: 14 }}>{label}</Txt>
               </Pressable>
             )
           })}
         </View>
         <Txt style={{ color: live ? p.paid : p.textMuted, fontFamily: fonts.semibold }} variant="small">
-          {live ? '● Live' : '○'}
+          {live ? `● ${t.live}` : '○'}
         </Txt>
       </Row>
       {error ? <ErrorText>{error}</ErrorText> : null}

@@ -1,3 +1,4 @@
+import { getStrings } from '@speakpay/shared'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import * as Haptics from 'expo-haptics'
 import { Mic, Moon, ReceiptText, Shield, Sun } from 'lucide-react-native'
@@ -185,7 +186,8 @@ export function AppGate() {
     )
 
   const refresh = () => void vault.refetch()
-  const title = TABS.find((x) => x.id === tab)!.label
+  const tabStrings = getStrings(prefs.language).tabs
+  const title = tab === 'speak' ? tabStrings.speak : tab === 'activity' ? tabStrings.activity : tabStrings.vault
   return (
     <>
       <Screen footer={<Dock newActivity={!!newest && newest > seen && tab !== 'activity'} onTab={setTab} tab={tab} />} header={<Header onProfile={() => setDrawer(true)} title={title} />}>

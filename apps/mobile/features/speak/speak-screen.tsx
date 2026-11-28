@@ -1,4 +1,4 @@
-import { lamportsToSol, type AuditFreezeResponse, type AuditRunRow, type VaultReadResponse, type VoiceCommandResponse } from '@speakpay/shared'
+import { getStrings, lamportsToSol, type AuditFreezeResponse, type AuditRunRow, type VaultReadResponse, type VoiceCommandResponse } from '@speakpay/shared'
 import { useMutation } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
 import { Check, ChevronRight, Mic, Send, ShieldX, X } from 'lucide-react-native'
@@ -351,19 +351,20 @@ export function SpeakScreen({
 
   const fg = live ? LIGHT : p.text
   const muted = live ? 'rgba(236,228,255,0.7)' : p.textMuted
+  const str = getStrings(prefs.language).speak
   const status =
     phase === 'listening'
-      ? 'SpeakPay is listening…'
+      ? str.listening
       : phase === 'working'
-        ? 'Processing…'
+        ? str.checking
         : phase === 'approve'
           ? 'Verified · waiting for your approval'
           : phase === 'done' && d
             ? d.detail
           : vault.is_frozen
-            ? 'Your vault is frozen'
-            : `${st.label} · ${formatSol(data.vault_funds_lamports)} in your vault`
-  const hint = phase === 'listening' ? (tapMode ? 'Tap send when you’re done, or ✕ to cancel' : 'Let go when you’re done') : phase === 'working' ? 'Checking the page and your limits' : phase === 'approve' ? 'Nothing is sent until you approve with your PIN' : 'Tap or hold to speak'
+            ? str.frozen
+            : `${st.label} · ${formatSol(data.vault_funds_lamports)}`
+  const hint = phase === 'listening' ? (tapMode ? 'Tap send when you’re done, or ✕ to cancel' : str.letGo) : phase === 'working' ? str.checkingSub : phase === 'approve' ? 'Nothing is sent until you approve with your PIN' : str.holdToSpeak
 
   let say: React.ReactNode
   if (phase === 'done' && freeze.isSuccess) {

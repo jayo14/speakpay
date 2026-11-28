@@ -1,3 +1,4 @@
+import { getStrings } from '@speakpay/shared'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import * as WebBrowser from 'expo-web-browser'
 import { AudioLines, CircleHelp, Fingerprint, Info, Languages, Lock, LogOut, MonitorSmartphone, Moon, X } from 'lucide-react-native'
@@ -48,6 +49,7 @@ function Line({ icon, label, right, onPress, danger }: { icon: React.ReactNode; 
 export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClose: () => void; onLock: () => void }) {
   const p = usePalette()
   const { prefs, set } = usePrefs()
+  const t = getStrings(prefs.language).settings
   const { account, disconnect } = useMobileWallet()
   const [draft, setDraft] = useState(prefs.username)
   const [bioAvailable, setBioAvailable] = useState(false)
@@ -68,13 +70,13 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
       </Row>
       <View>
         <Txt style={{ fontSize: 26 }} variant="h1">
-          {prefs.username ? `@${prefs.username}` : 'Your profile'}
+          {prefs.username ? `@${prefs.username}` : t.yourProfile}
         </Txt>
         {account ? <Txt variant="mono">{ellipsify(account.address.toBase58(), 6)}</Txt> : null}
       </View>
 
-      <Section title="Profile">
-        <Txt>Username</Txt>
+      <Section title={t.profile}>
+        <Txt>{t.username}</Txt>
         <TextInput
           autoCapitalize="none"
           autoCorrect={false}
@@ -87,7 +89,7 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
           style={{ backgroundColor: p.surface2, borderColor: draftOk ? p.line : p.blocked, borderRadius: radius.field, borderWidth: 1, color: p.text, fontFamily: fonts.regular, fontSize: 16, minHeight: 52, paddingHorizontal: 16 }}
           value={draft}
         />
-        <Txt>Avatar colour</Txt>
+        <Txt>{t.avatarColour}</Txt>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {AVATAR_COLORS.map((c) => (
             <Pressable
@@ -104,25 +106,25 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
         </View>
       </Section>
 
-      <Section title="Voice">
+      <Section title={t.voice}>
         <Line
           icon={icon(AudioLines)}
-          label="Show my words as I speak"
-          right={<Toggle label="Show my words as I speak" on={prefs.liveWords} onChange={(v) => set({ liveWords: v })} />}
+          label={t.liveWords}
+          right={<Toggle label={t.liveWords} on={prefs.liveWords} onChange={(v) => set({ liveWords: v })} />}
         />
         <Txt style={{ paddingLeft: 32 }} variant="small">
           Uses ElevenLabs real-time speech, the same service that hears your payments. The payment always uses the final transcript.
         </Txt>
       </Section>
 
-      <Section title="Security">
+      <Section title={t.security}>
         {bioAvailable ? (
           <Line
             icon={icon(Fingerprint)}
-            label="Unlock with fingerprint"
+            label={t.fingerprint}
             right={
               <Toggle
-                label="Unlock with fingerprint"
+                label={t.fingerprint}
                 on={prefs.biometric}
                 onChange={async (v) => {
                   if (!v) return set({ biometric: false })
@@ -134,7 +136,7 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
         ) : null}
         <Line
           icon={icon(Lock)}
-          label="Lock now"
+          label={t.lockNow}
           onPress={() => {
             onClose()
             onLock()
@@ -142,18 +144,18 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
         />
       </Section>
 
-      <Section title="Appearance">
+      <Section title={t.appearance}>
         <Line
           icon={icon(MonitorSmartphone)}
-          label="Match my device"
-          right={<Toggle label="Match my device" on={prefs.theme === 'system'} onChange={(v) => set({ theme: v ? 'system' : 'light' })} />}
+          label={t.matchDevice}
+          right={<Toggle label={t.matchDevice} on={prefs.theme === 'system'} onChange={(v) => set({ theme: v ? 'system' : 'light' })} />}
         />
         <Line
           icon={icon(Moon)}
-          label="Dark mode"
-          right={<Toggle disabled={prefs.theme === 'system'} label="Dark mode" on={prefs.theme === 'dark'} onChange={(v) => set({ theme: v ? 'dark' : 'light' })} />}
+          label={t.darkMode}
+          right={<Toggle disabled={prefs.theme === 'system'} label={t.darkMode} on={prefs.theme === 'dark'} onChange={(v) => set({ theme: v ? 'dark' : 'light' })} />}
         />
-        <Line icon={icon(Languages)} label="Language" />
+        <Line icon={icon(Languages)} label={t.language} />
         <View style={{ gap: 8, paddingLeft: 32 }}>
           <LanguageChoices onChange={(language) => set({ language })} value={prefs.language} />
           <LanguageNote value={prefs.language} />
