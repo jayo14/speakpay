@@ -1,5 +1,6 @@
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import * as Haptics from 'expo-haptics'
+import * as WebBrowser from 'expo-web-browser'
 import { ChevronLeft, ChevronRight, Fingerprint, Wallet } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native'
@@ -348,7 +349,14 @@ export function ConnectStep() {
         ))}
       </View>
       {error ? <ErrorText>{error}</ErrorText> : null}
-      <Txt variant="small">If you have both wallets, Android asks which one to open. Set your wallet to Devnet first (Phantom: Settings → Developer Settings → Testnet Mode). Need test SOL? faucet.solana.com</Txt>
+      <View style={{ backgroundColor: p.surface2, borderRadius: 16, gap: 6, padding: 14 }}>
+        <Txt style={{ fontFamily: fonts.semibold, fontSize: 13 }}>Before connecting on Android:</Txt>
+        <Txt variant="small">1. Unlock Phantom or Solflare and turn on Devnet (Phantom: Settings → Developer Settings → Testnet Mode → Solana Devnet).</Txt>
+        <Txt variant="small">2. If the wallet opens without a prompt, return here, enable Testnet Mode in the wallet first, and tap again.</Txt>
+        <Pressable accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync('https://faucet.solana.com')}>
+          <Txt style={{ color: p.primary, fontFamily: fonts.semibold, fontSize: 13 }}>Need Devnet SOL? Open faucet.solana.com →</Txt>
+        </Pressable>
+      </View>
     </Screen>
   )
 }
