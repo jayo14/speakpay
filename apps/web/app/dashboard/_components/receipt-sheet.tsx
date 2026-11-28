@@ -13,13 +13,7 @@ import { VerifyBadge } from "./verify-badge";
 
 // A permanent receipt for every run. Payments can't be reversed on Solana — this is the proof of what
 // was said, what the page showed and what moved, to keep or show a merchant.
-export function ReceiptSheet({ receipt, onClose }: { receipt: Receipt; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
+export function ReceiptBody({ receipt }: { receipt: Receipt }) {
   const d = describeRun(receipt);
   const scraped = receipt.scraped_json as { plan_name?: unknown; price_sol?: unknown } | null;
   const merchant = merchantName(receipt.scraped_json);
@@ -28,17 +22,7 @@ export function ReceiptSheet({ receipt, onClose }: { receipt: Receipt; onClose: 
   const when = new Date(receipt.created_at);
 
   return (
-    <>
-      <div aria-hidden className={s.overlay} onClick={onClose} />
-      <section aria-label="Receipt" aria-modal="true" className={s.sheet} role="dialog">
-        <div className={s.grabber} />
-        <div className={s.row}>
-          <span className={s.label}>Receipt</span>
-          <button aria-label="Close receipt" className={s.iconBtn} onClick={onClose} type="button">
-            <X size={18} strokeWidth={1.75} />
-          </button>
-        </div>
-
+    <div>
         <div className={s.stack} style={{ alignItems: "center", padding: "12px 0 20px", textAlign: "center" }}>
           <ToneIcon size={56} tone={d.tone} />
           <h2 className={s.h2}>{d.title}</h2>
@@ -132,6 +116,29 @@ export function ReceiptSheet({ receipt, onClose }: { receipt: Receipt; onClose: 
             </dd>
           </dl>
         </details>
+    </div>
+  );
+}
+
+export function ReceiptSheet({ receipt, onClose }: { receipt: Receipt; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <>
+      <div aria-hidden className={s.overlay} onClick={onClose} />
+      <section aria-label="Receipt" aria-modal="true" className={s.sheet} role="dialog">
+        <div className={s.grabber} />
+        <div className={s.row}>
+          <span className={s.label}>Receipt</span>
+          <button aria-label="Close receipt" className={s.iconBtn} onClick={onClose} type="button">
+            <X size={18} strokeWidth={1.75} />
+          </button>
+        </div>
+        <ReceiptBody receipt={receipt} />
       </section>
     </>
   );
