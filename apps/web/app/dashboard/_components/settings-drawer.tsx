@@ -2,14 +2,15 @@
 
 import { useWallet } from "@solana/wallet-adapter-react";
 import { explorerAddressUrl } from "@speakpay/shared";
-import { CircleHelp, ExternalLink, Info, LogOut, Moon, MonitorSmartphone, Timer, X } from "lucide-react";
+import { AudioLines, CircleHelp, ExternalLink, Info, LogOut, Moon, MonitorSmartphone, Timer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import s from "../dashboard.module.css";
 import { AVATAR_COLORS, Avatar } from "./avatar";
 import { USERNAME_RE } from "./profile-step";
 import { short } from "./status-chip";
-import { AVATAR_KEY, CANCEL_WINDOW_KEY, USERNAME_KEY, useLocalSetting } from "./use-local-setting";
+import { liveWordsSupported } from "./use-live-words";
+import { AVATAR_KEY, CANCEL_WINDOW_KEY, LIVE_WORDS_KEY, USERNAME_KEY, useLocalSetting } from "./use-local-setting";
 import { useTheme } from "./use-theme";
 
 function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
@@ -29,6 +30,8 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
   const [draft, setDraft] = useState(username);
   const [cancelWindow, setCancelWindow] = useLocalSetting(CANCEL_WINDOW_KEY, "5");
   const theme = useTheme();
+  const [liveWords, setLiveWords] = useLocalSetting(LIVE_WORDS_KEY, "1");
+  const canLive = liveWordsSupported();
   const draftOk = draft === "" || USERNAME_RE.test(draft);
 
   useEffect(() => {
@@ -103,6 +106,22 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
               </div>
               <span className={`${s.muted} ${s.small}`}>Coming in the next update — it needs a small server change first.</span>
             </div>
+          </div>
+        </section>
+
+        <section className={s.section}>
+          <span className={s.label}>Voice</span>
+          <div className={s.plainRow} style={{ alignItems: "flex-start" }}>
+            <AudioLines size={20} strokeWidth={1.75} />
+            <div className={s.stack} style={{ gap: 4 }}>
+              <span>Show my words as I speak</span>
+              <span className={`${s.muted} ${s.small}`}>
+                {canLive
+                  ? "A preview from your browser’s speech service. Payments always use SpeakPay’s own transcript."
+                  : "This browser can’t preview words live. You’ll see them once SpeakPay has heard you."}
+              </span>
+            </div>
+            <Switch disabled={!canLive} label="Show my words as I speak" on={canLive && liveWords === "1"} onChange={(v) => setLiveWords(v ? "1" : "0")} />
           </div>
         </section>
 
