@@ -117,8 +117,8 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
               <span>Show my words as I speak</span>
               <span className={`${s.muted} ${s.small}`}>
                 {canLive
-                  ? "A preview from your browser’s speech service. Payments always use SpeakPay’s own transcript."
-                  : "This browser can’t preview words live. You’ll see them once SpeakPay has heard you."}
+                  ? "Uses ElevenLabs real-time speech, the same service that hears your payments. The payment always uses the final transcript."
+                  : "This browser can’t stream audio live. You’ll see your words once SpeakPay has heard you."}
               </span>
             </div>
             <Switch disabled={!canLive} label="Show my words as I speak" on={canLive && liveWords === "1"} onChange={(v) => setLiveWords(v ? "1" : "0")} />

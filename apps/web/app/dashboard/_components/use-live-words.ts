@@ -1,84 +1,106 @@
 "use client";
 
+import { applyLiveSttMessage, LIVE_STT_SAMPLE_RATE, liveSttChunk, liveSttUrl, type LiveWords, type SttTokenResponse } from "@speakpay/shared";
 import { useCallback, useRef, useState } from "react";
 
-// Live preview of the words you're saying, from the browser's built-in speech recognition
-// (Chrome, Edge, Safari). Display only: the payment always uses the ElevenLabs transcript
-// from /api/voice-command. Where the browser has no recogniser, the preview stays empty.
+import { apiPost } from "@/lib/client/api";
 
-interface RecognitionAlternative {
-  transcript: string;
-}
-interface RecognitionResult {
-  readonly isFinal: boolean;
-  readonly 0: RecognitionAlternative;
-}
-interface RecognitionEvent {
-  readonly resultIndex: number;
-  readonly results: { readonly length: number; readonly [i: number]: RecognitionResult };
-}
-interface Recognition {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((e: RecognitionEvent) => void) | null;
-  onerror: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-}
-type RecognitionCtor = new () => Recognition;
+// Live preview of the words you're saying, from ElevenLabs Scribe v2 Realtime — the same company
+// as the payment transcript. The server mints a single-use token (POST /api/stt-token); the browser
+// streams 16 kHz PCM to ElevenLabs over a WebSocket. Display only: the payment always uses the REST
+// transcript from /api/voice-command. If anything here fails, recording carries on without a preview.
 
-function recognitionCtor(): RecognitionCtor | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+// AudioWorklet: downsample the mic to 16 kHz mono and post ~100 ms chunks of 16-bit PCM.
+const WORKLET = `
+class SpeakPayPcm extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / ${LIVE_STT_SAMPLE_RATE}; this.pos = 0; this.out = []; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (!ch) return true;
+    while (this.pos < ch.length) {
+      const i = Math.floor(this.pos), f = this.pos - i;
+      const a = ch[i], b = i + 1 < ch.length ? ch[i + 1] : a;
+      const v = Math.max(-1, Math.min(1, a + (b - a) * f));
+      this.out.push(v < 0 ? v * 0x8000 : v * 0x7fff);
+      this.pos += this.ratio;
+    }
+    this.pos -= ch.length;
+    if (this.out.length >= ${LIVE_STT_SAMPLE_RATE / 10}) {
+      const pcm = Int16Array.from(this.out); this.out = [];
+      this.port.postMessage(pcm.buffer, [pcm.buffer]);
+    }
+    return true;
+  }
+}
+registerProcessor("speakpay-pcm", SpeakPayPcm);
+`;
+
+function toBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
 }
 
 export function liveWordsSupported() {
-  return recognitionCtor() !== null;
+  return typeof window !== "undefined" && typeof AudioWorkletNode !== "undefined" && typeof WebSocket !== "undefined";
 }
 
-/** `firm` = words the recogniser is sure about; `guess` = the words still forming. */
-export function useLiveWords() {
-  const rec = useRef<Recognition | null>(null);
-  const [words, setWords] = useState({ firm: "", guess: "" });
-
-  const start = useCallback(() => {
-    const Ctor = recognitionCtor();
-    setWords({ firm: "", guess: "" });
-    if (!Ctor) return;
-    try {
-      const r = new Ctor();
-      r.continuous = true;
-      r.interimResults = true;
-      r.lang = navigator.language || "en-US";
-      r.onresult = (e) => {
-        let firm = "";
-        let guess = "";
-        for (let i = 0; i < e.results.length; i++) {
-          const res = e.results[i]!;
-          if (res.isFinal) firm += res[0].transcript;
-          else guess += res[0].transcript;
-        }
-        setWords({ firm: firm.trim(), guess: guess.trim() });
-      };
-      r.onerror = () => undefined; // preview only; recording continues without it
-      r.start();
-      rec.current = r;
-    } catch {
-      rec.current = null;
-    }
-  }, []);
+/** `firm` = words ElevenLabs has committed; `guess` = the words still forming. */
+export function useLiveWords(vaultPda: string, owner: string) {
+  const session = useRef<{ ws: WebSocket | null; ctx: AudioContext; queue: string[]; closed: boolean } | null>(null);
+  const [words, setWords] = useState<LiveWords>({ firm: "", guess: "" });
 
   const stop = useCallback(() => {
+    const s = session.current;
+    session.current = null;
+    if (!s) return;
+    s.closed = true;
+    void s.ctx.close().catch(() => undefined);
     try {
-      rec.current?.stop();
+      s.ws?.close();
     } catch {
-      // already stopped
+      // already closed
     }
-    rec.current = null;
   }, []);
+
+  const start = useCallback(
+    async (stream: MediaStream) => {
+      stop();
+      setWords({ firm: "", guess: "" });
+      if (!liveWordsSupported()) return;
+      const ctx = new AudioContext();
+      const s: { ws: WebSocket | null; ctx: AudioContext; queue: string[]; closed: boolean } = { ws: null, ctx, queue: [], closed: false };
+      session.current = s;
+      try {
+        // Capture first so no words are lost while the token and socket are on their way.
+        const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
+        await ctx.audioWorklet.addModule(url);
+        URL.revokeObjectURL(url);
+        const node = new AudioWorkletNode(ctx, "speakpay-pcm");
+        node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => {
+          const msg = liveSttChunk(toBase64(e.data));
+          if (s.ws?.readyState === WebSocket.OPEN) s.ws.send(msg);
+          else if (s.queue.length < 100) s.queue.push(msg);
+        };
+        ctx.createMediaStreamSource(stream).connect(node);
+
+        const { token } = await apiPost<SttTokenResponse>("/api/stt-token", { vault_pda: vaultPda, owner_pubkey: owner });
+        if (s.closed) return;
+        const ws = new WebSocket(liveSttUrl(token, (navigator.language || "en").slice(0, 2)));
+        s.ws = ws;
+        ws.onopen = () => {
+          for (const m of s.queue.splice(0)) ws.send(m);
+        };
+        ws.onmessage = (e) => {
+          if (!s.closed && typeof e.data === "string") setWords((w) => applyLiveSttMessage(w, e.data as string));
+        };
+      } catch {
+        // Preview only: the recording and payment are unaffected.
+      }
+    },
+    [stop, vaultPda, owner],
+  );
 
   const clear = useCallback(() => setWords({ firm: "", guess: "" }), []);
 

@@ -140,7 +140,7 @@ export function SpeakView({
   const [frozenNote, setFrozenNote] = useState<string | null>(null);
   const [freezeError, setFreezeError] = useState<string | null>(null);
   const [liveWordsOn] = useLocalSetting(LIVE_WORDS_KEY, "1");
-  const { words: liveWords, start: liveStart, stop: liveStop, clear: liveClear } = useLiveWords();
+  const { words: liveWords, start: liveStart, stop: liveStop, clear: liveClear } = useLiveWords(vault.vault_pda, owner);
   const freeze = useOwnerAction(onRun);
 
   const stopMeter = useCallback(() => {
@@ -286,7 +286,7 @@ export function SpeakView({
     rec.current = r;
     startedAt.current = Date.now();
     r.start();
-    if (liveWordsOn === "1") liveStart();
+    if (liveWordsOn === "1") void liveStart(stream);
     setRecording(true);
     vibrate(20);
     maxTimer.current = setTimeout(() => stop(), MAX_MS);
