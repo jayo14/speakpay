@@ -117,4 +117,5 @@ Phantom or Solflare into Devnet (Phantom: Settings → Developer Settings → Te
 
 ## Team
 
-_Names and handles, plus a note for the Nigeria Local track: added at submission._
+- **Owoseni Bukola** — [@bukola2005](https://github.com/bukola2005)
+- **Samuel John** — [@jayo14](https://github.com/jayo14)
