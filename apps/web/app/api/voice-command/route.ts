@@ -1,34 +1,25 @@
 import { PublicKey } from "@solana/web3.js";
-import {
-  explorerTxUrl,
-  solToLamports,
-  type ClientKind,
-  type Intent,
-  type RunStatus,
-  type ScrapedPayment,
-  type VoiceCommandResponse,
-} from "@speakpay/shared";
-import { evidenceHashBytes, evidenceHashHex } from "@speakpay/shared/evidence";
-import { NextResponse } from "next/server";
+import { solToLamports, type ClientKind, type ScrapedPayment } from "@speakpay/shared";
+import { evidenceHashHex } from "@speakpay/shared/evidence";
 
-import { insertAuditRun } from "@/lib/audit";
-import { ElevenLabsError, speak, transcribe } from "@/lib/elevenlabs";
+import { ElevenLabsError, transcribe } from "@/lib/elevenlabs";
 import { requireEnv } from "@/lib/env";
 import { missingFields, scrapeMerchant } from "@/lib/firecrawl";
 import { HttpError, errorResponse } from "@/lib/http";
 import { resolveIntent } from "@/lib/intent-llm";
 import { client as clientSchema, pubkey } from "@/lib/schemas";
-import { sendGuardedTransfer } from "@/lib/transfer";
+import { createPending } from "@/lib/pending";
 import { copy } from "@/lib/tts-copy";
 import { readVaultByPda } from "@/lib/vault";
+import { awaitingApproval, finishRun, type RunOutcome } from "@/lib/voice-run";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 
-// Voice → STT → intent → Firecrawl (injection guard) → prechecks → evidence hash →
-// delegate execute_guarded_transfer → Supabase audit row → TTS (PRD §3.1, §6.4).
+// Voice → STT → intent → Firecrawl (injection guard) → prechecks → evidence hash → held for the owner's
+// approval (AWAITING_APPROVAL). /confirm then runs execute_guarded_transfer; /cancel logs CANCELLED (PRD §3.1, §6.4).
 export async function POST(req: Request) {
   const t0 = Date.now();
   const timings = { stt: 0, scrape: null as number | null, chain: null as number | null, tts: null as number | null, total: 0 };
@@ -49,68 +40,8 @@ export async function POST(req: Request) {
     if (live.vault.owner !== ownerPubkey) throw new HttpError(403, "NOT_VAULT_OWNER", "owner_pubkey does not own this vault");
     const vault = live.vault;
 
-    // Every exit goes through finish(): one real audit row + spoken verdict.
-    const finish = async (r: {
-      status: RunStatus;
-      transcript: string;
-      intent: Intent;
-      speech: string;
-      scraped?: Record<string, unknown> | null;
-      targetUrl?: string | null;
-      evidenceTs?: number | null;
-      evidenceHash?: string | null;
-      amount?: number | null;
-      recipient?: string | null;
-      signature?: string | null;
-      errorCode?: string | null;
-      errorNumber?: number | null;
-      nextAction?: "none" | "sign_freeze";
-    }) => {
-      const tTts = Date.now();
-      const tts = await speak(r.speech);
-      timings.tts = Date.now() - tTts;
-      timings.total = Date.now() - t0;
-      const runId = await insertAuditRun({
-        vault_pda: vault.vault_pda,
-        client,
-        kind: "voice",
-        parent_run_id: null,
-        transcript: r.transcript,
-        intent: r.intent,
-        target_url: r.targetUrl ?? null,
-        scraped_json: r.scraped ?? null,
-        evidence_ts: r.evidenceTs ?? null,
-        evidence_hash: r.evidenceHash ?? null,
-        status: r.status,
-        error_code: r.errorCode ?? null,
-        error_number: r.errorNumber ?? null,
-        tx_signature: r.signature ?? null,
-        amount_lamports: r.amount ?? null,
-        recipient_pubkey: r.recipient ?? null,
-        speech_text: r.speech,
-        timings_ms: timings,
-      });
-      const res: VoiceCommandResponse = {
-        run_id: runId ?? "",
-        status: r.status,
-        transcript: r.transcript,
-        intent: r.intent,
-        scraped_json: r.scraped ?? null,
-        evidence_hash: r.evidenceHash ?? null,
-        amount_lamports: r.amount ?? null,
-        recipient_pubkey: r.recipient ?? null,
-        tx_signature: r.signature ?? null,
-        explorer_url: r.signature ? explorerTxUrl(r.signature) : null,
-        // A completed payment is never hidden behind an audit failure (it is still on-chain).
-        error_code: runId ? (r.errorCode ?? null) : (r.errorCode ?? "AUDIT_WRITE_FAILED"),
-        error_number: r.errorNumber ?? null,
-        next_action: r.nextAction ?? "none",
-        speech_text: r.speech,
-        tts_audio_base64: tts,
-        timings_ms: timings,
-      };
-      return NextResponse.json(res);
-    };
+    // Every final exit goes through finish(): one real audit row + spoken verdict.
+    const finish = (r: Omit<RunOutcome, "vaultPda" | "client">) => finishRun({ ...r, vaultPda: vault.vault_pda, client }, timings, t0);
 
     // 1. Speech-to-text (ElevenLabs Scribe).
     let transcript: string;
@@ -191,40 +122,24 @@ export async function POST(req: Request) {
       scraped_json: scraped,
     };
     const evidenceHash = evidenceHashHex(evidence);
-    const paid = { ...base, scraped, amount, recipient: evidence.recipient_pubkey, evidenceTs: evidence.evidence_ts, evidenceHash };
 
-    // 6. Agent delegate executes inside on-chain limits.
-    const tChain = Date.now();
-    const result = await sendGuardedTransfer({
-      programId: live.accounts.programId,
-      policyVault: live.accounts.policyVault,
-      vaultFunds: live.accounts.vaultFunds,
-      recipient,
-      amountLamports: amount,
-      evidenceHash: evidenceHashBytes(evidence),
-      skipPreflight: false,
+    // 6. Stop here: nothing moves until the owner checks the details and taps Proceed
+    //    (POST /api/voice-command/confirm, after their PIN on Android). Cancel → /cancel.
+    const pending = await createPending({
+      vault_pda: vault.vault_pda,
+      owner_pubkey: ownerPubkey,
+      client,
+      transcript,
+      intent,
+      target_url: intent.target_url,
+      scraped_json: scraped,
+      evidence_ts: evidence.evidence_ts,
+      evidence_hash: evidenceHash,
+      amount_lamports: amount,
+      recipient_pubkey: evidence.recipient_pubkey,
+      timings_ms: { ...timings },
     });
-    timings.chain = Date.now() - tChain;
-
-    if (result.ok) {
-      return finish({
-        ...paid,
-        status: "PASSED",
-        signature: result.signature,
-        speech: copy.passed(data.vendor_name!, data.plan_name!, amount),
-      });
-    }
-    if (result.policyError) {
-      return finish({
-        ...paid,
-        status: "ONCHAIN_REJECTED",
-        signature: result.signature,
-        errorCode: result.policyError.name,
-        errorNumber: result.policyError.number,
-        speech: copy.onchainRejected(result.policyError.name),
-      });
-    }
-    return finish({ ...paid, status: "ERROR", signature: result.signature, errorCode: result.code, speech: copy.chainError() });
+    return awaitingApproval(pending, copy.awaitingApproval(data.vendor_name!, amount), timings, t0);
   } catch (e) {
     return errorResponse(e);
   }

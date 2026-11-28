@@ -58,7 +58,11 @@ export const RUN_STATUSES = [
   "FREEZE_REQUESTED",
   "PRECHECK_FAILED",
   "ERROR",
+  "CANCELLED", // the owner said no on the approval sheet; nothing was sent
 ] as const;
+
+/** A spoken payment waits this long for the owner to tap Proceed (and enter their PIN on Android). */
+export const PENDING_PAYMENT_TTL_SECS = 120;
 
 export type Cluster = "devnet";
 
