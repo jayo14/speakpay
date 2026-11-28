@@ -1,8 +1,11 @@
+"use client";
+
 import { DEMO_POLICY } from "@speakpay/shared";
 
 import { formatSol } from "@/lib/client/describe-run";
 
 import s from "../dashboard.module.css";
+import { useLang } from "./language";
 import { LogoMark } from "./logo";
 
 /** Logo on a plum tile (same as the app icon). */
@@ -16,6 +19,7 @@ export function LogoTile({ size = 40 }: { size?: number }) {
 
 // First screen: two floating cards showing the default spending limits, and coins, one clear action. No sign-up — the wallet is the account.
 export function Welcome({ onStart }: { onStart: () => void }) {
+  const { t } = useLang();
   return (
     <div className={s.welcome}>
       <div className={s.wTop}>
@@ -48,14 +52,14 @@ export function Welcome({ onStart }: { onStart: () => void }) {
         </div>
         <div className={s.wRight}>
           <div className={s.wText}>
-            <h1>Speak to pay.</h1>
-            <p>Pay by voice, inside spending limits no AI can break.</p>
+            <h1>{t("welcome.title")}</h1>
+            <p>{t("welcome.subtitle")}</p>
           </div>
           <div className={s.wBtns}>
             <button className={s.btnInk} onClick={onStart} type="button">
-              Get started
+              {t("welcome.start")}
             </button>
-            <span className={s.fine}>No sign-up. Your wallet is your account.</span>
+            <span className={s.fine}>{t("welcome.noSignup")}</span>
           </div>
         </div>
       </div>

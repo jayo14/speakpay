@@ -10,6 +10,7 @@ import { describeRun, formatSol, type Tone } from "@/lib/client/describe-run";
 import s from "../dashboard.module.css";
 import { ActivityRow } from "./activity-view";
 import { ApprovalBar, ApprovalSheet } from "./approval";
+import { useLang } from "./language";
 import { IceCube } from "./ice-cube";
 import { playTts } from "./play-tts";
 import { receiptFromRow, receiptFromVoice, type Receipt } from "./receipt";
@@ -62,6 +63,7 @@ function vaultState(data: VaultReadResponse, now: number): { tone: Tone; label: 
 }
 
 function BalanceCard({ data, now }: { data: VaultReadResponse; now: number }) {
+  const { t } = useLang();
   const v = data.vault!;
   const spent = now - v.window_start_ts < 86_400 ? v.daily_spent_lamports : 0;
   const st = vaultState(data, now);
@@ -69,18 +71,18 @@ function BalanceCard({ data, now }: { data: VaultReadResponse; now: number }) {
     <div className={s.card}>
       <div className={s.balRow}>
         <div>
-          <span className={s.label}>Balance</span>
+          <span className={s.label}>{t("speak.balance")}</span>
           <div className={s.bigNum} style={{ fontSize: 34 }}>
             {formatSol(data.vault_funds_lamports)}
           </div>
         </div>
         <TonePill tone={st.tone}>
           {st.tone === "paid" ? <Check size={14} strokeWidth={2.75} /> : null}
-          {st.label}
+          {st.tone === "paid" ? t("speak.ready") : st.label}
         </TonePill>
       </div>
       <div className={s.row} style={{ flexWrap: "nowrap" }}>
-        <span className={s.label}>Spent today</span>
+        <span className={s.label}>{t("speak.spentToday")}</span>
         <span className={`${s.label} ${s.num}`} style={{ whiteSpace: "nowrap" }}>
           {lamportsToSol(spent)} / {formatSol(v.daily_cap_lamports)}
         </span>
@@ -147,7 +149,8 @@ export function SpeakView({
   const [decideError, setDecideError] = useState<string | null>(null);
   const [freezeError, setFreezeError] = useState<string | null>(null);
   const [liveWordsOn] = useLocalSetting(LIVE_WORDS_KEY, "1");
-  const { words: liveWords, start: liveStart, stop: liveStop, clear: liveClear } = useLiveWords(vault.vault_pda, owner);
+  const { lang, info: langInfo, t } = useLang();
+  const { words: liveWords, start: liveStart, stop: liveStop, clear: liveClear } = useLiveWords(vault.vault_pda, owner, langInfo.sttCode);
   const freeze = useOwnerAction(onRun);
 
   const stopMeter = useCallback(() => {
@@ -206,6 +209,7 @@ export function SpeakView({
         form.append("vault_pda", vault.vault_pda);
         form.append("owner_pubkey", owner);
         form.append("client", "web");
+        form.append("language", lang);
         const r = await apiPostForm<VoiceCommandResponse>("/api/voice-command", form);
         playTts(r.tts_audio_base64);
         if (r.status === "AWAITING_APPROVAL" && r.pending) {
@@ -232,7 +236,7 @@ export function SpeakView({
         onRun();
       }
     },
-    [vault.vault_pda, owner, onRun, approveFreeze, showResult, liveClear],
+    [vault.vault_pda, owner, onRun, approveFreeze, showResult, liveClear, lang],
   );
 
   const decide = useCallback(
@@ -245,6 +249,7 @@ export function SpeakView({
           pending_id: pending.pending.pending_id,
           owner_pubkey: owner,
           client: "web",
+          language: lang,
         });
         setPending(null);
         setSheetOpen(false);
@@ -260,7 +265,7 @@ export function SpeakView({
         onRun();
       }
     },
-    [pending, owner, showResult, onRun],
+    [pending, owner, showResult, onRun, lang],
   );
 
   const stop = useCallback(
@@ -368,16 +373,16 @@ export function SpeakView({
 
   const status =
     phase === "listening"
-      ? "SpeakPay is listening…"
+      ? t("speak.listening")
       : phase === "working"
-        ? "Processing…"
+        ? t("speak.processing")
         : phase === "approve"
-          ? "Verified · waiting for your approval"
+          ? t("speak.waiting")
           : phase === "done" && d
             ? d.detail
           : vault.is_frozen
-            ? "Your vault is frozen"
-            : `${st.label} · ${formatSol(data.vault_funds_lamports)} in your vault`;
+            ? t("speak.frozenStatus")
+            : t("speak.inVault", { status: st.tone === "paid" ? t("speak.ready") : st.label, amount: formatSol(data.vault_funds_lamports) });
 
   let say: React.ReactNode;
   if (phase === "listening") {
@@ -390,9 +395,9 @@ export function SpeakView({
       <span className={s.interim}>…</span>
     );
   } else if (phase === "working") {
-    say = <span className={s.processing}>{heard || "Processing what you said…"}</span>;
+    say = <span className={s.processing}>{heard || t("speak.processingWords")}</span>;
   } else if (phase === "approve" && waiting) {
-    say = `Ready to pay ${waiting.vendor_name} ${formatSol(waiting.amount_lamports)}`;
+    say = t("speak.readyToPay", { merchant: waiting.vendor_name, amount: formatSol(waiting.amount_lamports) });
   } else if (phase === "done" && frozenNote) {
     say = frozenNote;
   } else if (phase === "done" && d) {
@@ -402,11 +407,11 @@ export function SpeakView({
       </span>
     ));
   } else {
-    say = <span className={s.sayMuted}>{vault.is_frozen ? "Your vault is frozen. Unfreeze it in Vault to pay again." : "Tap or hold the mic and say what you want to pay for."}</span>;
+    say = <span className={s.sayMuted}>{vault.is_frozen ? t("speak.promptFrozen") : t("speak.prompt")}</span>;
   }
 
   const stageHint =
-    phase === "listening" ? (tapMode ? "Tap send when you’re done, or ✕ to cancel" : "Let go when you’re done") : phase === "working" ? "Checking the page and your limits" : phase === "approve" ? "Nothing is sent until you approve" : "Tap or hold to speak";
+    phase === "listening" ? (tapMode ? t("speak.hintTap") : t("speak.hintHold")) : phase === "working" ? t("speak.hintWorking") : phase === "approve" ? t("speak.hintApprove") : t("speak.hintIdle");
 
   return (
     <div className={`${s.speakGrid} ${s.wide}`}>
@@ -452,10 +457,10 @@ export function SpeakView({
         <p className={s.say}>{say}</p>
         {phase === "approve" ? (
           <button className={s.btnGo} onClick={() => setSheetOpen(true)} type="button">
-            Proceed · check the details
+            {t("speak.proceedCheck")}
           </button>
         ) : null}
-        {phase === "done" && result?.transcript ? <p className={`${s.muted} ${s.small}`}>You said “{result.transcript}”</p> : null}
+        {phase === "done" && result?.transcript ? <p className={`${s.muted} ${s.small}`}>{t("speak.youSaid", { text: result.transcript })}</p> : null}
 
         <div className={s.controls}>
           <button aria-label="Cancel" className={s.ghost} disabled={!recording} onClick={() => stop(true)} type="button">
@@ -548,9 +553,9 @@ export function SpeakView({
 
       <div className={`${s.gRecent} ${s.card}`} style={{ gap: 4 }}>
         <div className={s.row}>
-          <h2 className={s.h2}>Recent</h2>
+          <h2 className={s.h2}>{t("speak.recent")}</h2>
           <button className={s.linkBtn} onClick={onViewAll} type="button">
-            View all <ChevronRight size={16} strokeWidth={2.25} />
+            {t("speak.viewAll")} <ChevronRight size={16} strokeWidth={2.25} />
           </button>
         </div>
         {recent.length ? (

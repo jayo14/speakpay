@@ -7,11 +7,11 @@ import { useEffect, useState } from "react";
 
 import s from "../dashboard.module.css";
 import { AVATAR_COLORS, Avatar } from "./avatar";
-import { LanguageChoices, LanguageNote } from "./language";
+import { LanguageNote, LanguageSelect, useLang } from "./language";
 import { USERNAME_RE } from "./profile-step";
 import { short } from "./status-chip";
 import { liveWordsSupported } from "./use-live-words";
-import { AVATAR_KEY, LANGUAGE_KEY, LIVE_WORDS_KEY, USERNAME_KEY, useLocalSetting } from "./use-local-setting";
+import { AVATAR_KEY, LIVE_WORDS_KEY, USERNAME_KEY, useLocalSetting } from "./use-local-setting";
 import { useTheme } from "./use-theme";
 
 function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
@@ -29,7 +29,7 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
   const [username, setUsername] = useLocalSetting(USERNAME_KEY, "");
   const [avatar, setAvatar] = useLocalSetting(AVATAR_KEY, "lavender");
   const [draft, setDraft] = useState(username);
-  const [language, setLanguage] = useLocalSetting(LANGUAGE_KEY, "en");
+  const { lang, t, setLang } = useLang();
   const theme = useTheme();
   const [liveWords, setLiveWords] = useLocalSetting(LIVE_WORDS_KEY, "1");
   const canLive = liveWordsSupported();
@@ -93,11 +93,11 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
         </section>
 
         <section className={s.section}>
-          <span className={s.label}>Voice</span>
+          <span className={s.label}>{t("settings.voice")}</span>
           <div className={s.plainRow} style={{ alignItems: "flex-start" }}>
             <AudioLines size={20} strokeWidth={1.75} />
             <div className={s.stack} style={{ gap: 4 }}>
-              <span>Show my words as I speak</span>
+              <span>{t("settings.liveWords")}</span>
               <span className={`${s.muted} ${s.small}`}>
                 {canLive
                   ? "Uses ElevenLabs real-time speech, the same service that hears your payments. The payment always uses the final transcript."
@@ -109,23 +109,23 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
         </section>
 
         <section className={s.section}>
-          <span className={s.label}>Appearance</span>
+          <span className={s.label}>{t("settings.appearance")}</span>
           <div className={s.plainRow}>
             <MonitorSmartphone size={20} strokeWidth={1.75} />
-            <span>Match my device</span>
+            <span>{t("settings.matchDevice")}</span>
             <Switch label="Match my device" on={theme.pref === "system"} onChange={(v) => theme.setPref(v ? "system" : theme.dark ? "dark" : "light")} />
           </div>
           <div className={s.plainRow}>
             <Moon size={20} strokeWidth={1.75} />
-            <span>Dark mode</span>
+            <span>{t("settings.dark")}</span>
             <Switch disabled={theme.pref === "system"} label="Dark mode" on={theme.dark} onChange={(v) => theme.setPref(v ? "dark" : "light")} />
           </div>
           <div className={s.plainRow} style={{ alignItems: "flex-start" }}>
             <Languages size={20} strokeWidth={1.75} />
             <div className={s.stack} style={{ gap: 10 }}>
-              <span>Language</span>
-              <LanguageChoices onChange={setLanguage} value={language || "en"} />
-              <LanguageNote value={language} />
+              <span>{t("settings.language")}</span>
+              <LanguageSelect label={t("settings.language")} onChange={setLang} value={lang} />
+              <LanguageNote lang={lang} />
             </div>
           </div>
         </section>

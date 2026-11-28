@@ -47,7 +47,7 @@ export function liveWordsSupported() {
 }
 
 /** `firm` = words ElevenLabs has committed; `guess` = the words still forming. */
-export function useLiveWords(vaultPda: string, owner: string) {
+export function useLiveWords(vaultPda: string, owner: string, languageCode = "en") {
   const session = useRef<{ ws: WebSocket | null; ctx: AudioContext; queue: string[]; closed: boolean } | null>(null);
   const [words, setWords] = useState<LiveWords>({ firm: "", guess: "" });
 
@@ -87,7 +87,7 @@ export function useLiveWords(vaultPda: string, owner: string) {
 
         const { token } = await apiPost<SttTokenResponse>("/api/stt-token", { vault_pda: vaultPda, owner_pubkey: owner });
         if (s.closed) return;
-        const ws = new WebSocket(liveSttUrl(token, (navigator.language || "en").slice(0, 2)));
+        const ws = new WebSocket(liveSttUrl(token, languageCode));
         s.ws = ws;
         ws.onopen = () => {
           for (const m of s.queue.splice(0)) ws.send(m);
@@ -99,7 +99,7 @@ export function useLiveWords(vaultPda: string, owner: string) {
         // Preview only: the recording and payment are unaffected.
       }
     },
-    [stop, vaultPda, owner],
+    [stop, vaultPda, owner, languageCode],
   );
 
   const clear = useCallback(() => setWords({ firm: "", guess: "" }), []);

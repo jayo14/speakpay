@@ -535,3 +535,19 @@
 .btnGo:active:not(:disabled) { transform: scale(0.95); }
 .btnGo:disabled { opacity: 0.45; cursor: not-allowed; }
 .btnGoBig { min-height: 56px; font-size: 17px; width: 100%; }
+
+/* ---------- Language dropdown ---------- */
+.select { position: relative; width: 100%; }
+.selectBtn {
+  width: 100%; min-height: 54px; display: flex; align-items: center; gap: 12px; padding: 0 16px; cursor: pointer;
+  border-radius: var(--radius-field); border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 16px;
+}
+.selectBtn:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--line)); }
+.selectList {
+  position: absolute; z-index: 36; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px; list-style: none;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-float);
+  animation: popIn var(--t-med) var(--ease); outline: none;
+}
+.selectOption { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-radius: 12px; cursor: pointer; font-size: 16px; }
+.selectOptionActive { background: var(--surface-2); }
+.selectOption[aria-selected="true"] { color: var(--primary); }

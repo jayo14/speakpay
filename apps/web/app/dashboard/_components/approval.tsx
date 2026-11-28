@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { formatSol } from "@/lib/client/describe-run";
 
 import s from "../dashboard.module.css";
+import { useLang } from "./language";
 
 function useSecondsLeft(expiresAt: string) {
   const [left, setLeft] = useState(() => Math.max(0, Math.round((Date.parse(expiresAt) - Date.now()) / 1000)));
@@ -21,6 +22,7 @@ const mmss = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, 
 
 /** Notification bar: a verified payment is waiting. Green Proceed opens the details to cross-check. */
 export function ApprovalBar({ pending, onProceed, onDismiss }: { pending: PendingPayment; onProceed: () => void; onDismiss: () => void }) {
+  const { t } = useLang();
   const left = useSecondsLeft(pending.expires_at);
   return (
     <div aria-live="assertive" className={s.notice} role="alert">
@@ -29,12 +31,12 @@ export function ApprovalBar({ pending, onProceed, onDismiss }: { pending: Pendin
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <strong style={{ display: "block" }}>
-          Ready to pay {pending.vendor_name} {formatSol(pending.amount_lamports)}
+          {t("speak.readyToPay", { merchant: pending.vendor_name, amount: formatSol(pending.amount_lamports) })}
         </strong>
-        <span className={`${s.muted} ${s.small}`}>{left > 0 ? `Check the details before anything is sent · ${mmss(left)}` : "Expired · nothing was sent"}</span>
+        <span className={`${s.muted} ${s.small}`}>{left > 0 ? t("approve.barSub", { time: mmss(left) }) : t("approve.expiredShort")}</span>
       </div>
       <button className={s.btnGo} disabled={left === 0} onClick={onProceed} type="button">
-        Proceed
+        {t("approve.proceed")}
       </button>
       <button aria-label="Hide" className={s.iconBtn} onClick={onDismiss} type="button">
         <X size={18} strokeWidth={2} />
@@ -65,6 +67,7 @@ export function ApprovalSheet({
   onCancel: () => void;
   onClose: () => void;
 }) {
+  const { t } = useLang();
   const left = useSecondsLeft(pending.expires_at);
   const [copied, setCopied] = useState(false);
   const leftToday = Math.max(0, vault.daily_cap_lamports - spentToday);
@@ -78,17 +81,17 @@ export function ApprovalSheet({
   return (
     <>
       <div aria-hidden className={s.overlay} onClick={() => !busy && onClose()} />
-      <section aria-label="Check before you pay" aria-modal="true" className={s.sheet} role="dialog">
+      <section aria-label={t("approve.title")} aria-modal="true" className={s.sheet} role="dialog">
         <div className={s.grabber} />
         <div className={s.row}>
-          <span className={s.label}>Check before you pay</span>
+          <span className={s.label}>{t("approve.title")}</span>
           <button aria-label="Close" className={s.iconBtn} disabled={!!busy} onClick={onClose} type="button">
             <X size={18} strokeWidth={1.75} />
           </button>
         </div>
 
         <div className={s.stack} style={{ alignItems: "center", gap: 4, padding: "14px 0 18px", textAlign: "center" }}>
-          <span className={s.label}>You&apos;re paying</span>
+          <span className={s.label}>{t("approve.youPay")}</span>
           <span className={s.bigNum}>{formatSol(pending.amount_lamports)}</span>
           <span style={{ fontWeight: 700, fontSize: 18 }}>
             {pending.vendor_name}
@@ -97,7 +100,7 @@ export function ApprovalSheet({
         </div>
 
         <dl className={s.kv}>
-          <dt>To wallet</dt>
+          <dt>{t("approve.toWallet")}</dt>
           <dd>
             <span className={s.mono} style={{ display: "block" }}>
               {pending.recipient_pubkey}
@@ -110,39 +113,39 @@ export function ApprovalSheet({
                 }}
                 type="button"
               >
-                {copied ? <Check size={14} strokeWidth={2.25} /> : <Copy size={14} strokeWidth={2} />} {copied ? "Copied" : "Copy"}
+                {copied ? <Check size={14} strokeWidth={2.25} /> : <Copy size={14} strokeWidth={2} />} {copied ? t("approve.copied") : t("approve.copy")}
               </button>
               <a className={s.linkBtn} href={explorerAddressUrl(pending.recipient_pubkey)} rel="noreferrer" target="_blank">
                 Explorer <ExternalLink size={14} strokeWidth={2} />
               </a>
             </span>
           </dd>
-          <dt>Page checked</dt>
+          <dt>{t("approve.page")}</dt>
           <dd>
             <a href={pending.target_url} rel="noreferrer" target="_blank">
               {pending.target_url.replace(/^https?:\/\//, "")}
             </a>
             <span className={`${s.muted} ${s.small}`} style={{ display: "block" }}>
-              No hidden instructions found
+              {t("approve.noHidden")}
             </span>
           </dd>
           {pending.terms_summary ? (
             <>
-              <dt>Terms</dt>
+              <dt>{t("approve.terms")}</dt>
               <dd>{pending.terms_summary}</dd>
             </>
           ) : null}
           {transcript ? (
             <>
-              <dt>You said</dt>
+              <dt>{t("approve.youSaidLabel")}</dt>
               <dd>“{transcript}”</dd>
             </>
           ) : null}
-          <dt>Your limits</dt>
+          <dt>{t("approve.limits")}</dt>
           <dd>
-            Up to {formatSol(vault.max_per_tx_lamports)} per payment · {formatSol(leftToday)} left today
+            {t("approve.limitsValue", { max: formatSol(vault.max_per_tx_lamports), left: formatSol(leftToday) })}
           </dd>
-          <dt>Network</dt>
+          <dt>{t("approve.network")}</dt>
           <dd>Solana Devnet</dd>
         </dl>
 
@@ -153,13 +156,13 @@ export function ApprovalSheet({
         ) : null}
         <div className={s.stack} style={{ gap: 10, marginTop: 20 }}>
           <button className={`${s.btnGo} ${s.btnGoBig}`} disabled={!!busy || left === 0} onClick={onConfirm} type="button">
-            {busy === "confirm" ? "Paying…" : left === 0 ? "Expired · say it again" : `Proceed · pay ${formatSol(pending.amount_lamports)}`}
+            {busy === "confirm" ? t("approve.paying") : left === 0 ? t("approve.expired") : t("approve.proceedPay", { amount: formatSol(pending.amount_lamports) })}
           </button>
           <button className={s.btnSecondary} disabled={!!busy} onClick={onCancel} type="button">
-            {busy === "cancel" ? "Cancelling…" : "Cancel payment"}
+            {busy === "cancel" ? t("approve.cancelling") : t("approve.cancel")}
           </button>
           <span className={`${s.muted} ${s.small}`} style={{ textAlign: "center" }}>
-            {left > 0 ? `Nothing is sent until you tap Proceed · ${mmss(left)} left` : "This payment expired. Nothing was sent."}
+            {left > 0 ? t("approve.nothingSent", { time: mmss(left) }) : t("approve.expiredLong")}
           </span>
         </div>
       </section>

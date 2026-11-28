@@ -9,7 +9,7 @@ import s from "../dashboard.module.css";
 import { ActivityRow, ActivityView } from "./activity-view";
 import { Avatar } from "./avatar";
 import { ConnectCard } from "./connect-card";
-import { LanguageStep } from "./language";
+import { LanguageStep, useLang } from "./language";
 import { Logo } from "./logo";
 import { ProfileStep } from "./profile-step";
 import { receiptFromRow, type Receipt } from "./receipt";
@@ -27,10 +27,10 @@ import { LogoTile, Welcome } from "./welcome";
 export type Tab = "speak" | "activity" | "vault";
 
 // Same three sections, names and order on web and the Android app.
-const TABS: { id: Tab; label: string; Icon: typeof Mic }[] = [
-  { id: "speak", label: "Speak", Icon: Mic },
-  { id: "activity", label: "Activity", Icon: ReceiptText },
-  { id: "vault", label: "Vault", Icon: Shield },
+const TABS: { id: Tab; key: "nav.speak" | "nav.activity" | "nav.vault"; Icon: typeof Mic }[] = [
+  { id: "speak", key: "nav.speak", Icon: Mic },
+  { id: "activity", key: "nav.activity", Icon: ReceiptText },
+  { id: "vault", key: "nav.vault", Icon: Shield },
 ];
 
 const vibrate = (ms: number) => {
@@ -131,6 +131,7 @@ export function Dashboard({
   initialTab: Tab;
 }) {
   const { publicKey, disconnect } = useWallet();
+  const { t } = useLang();
   const owner = readOnlyVault ? null : (publicKey?.toBase58() ?? null);
   const vault = useVault(owner);
   const [tab, setTabState] = useState<Tab>(initialTab);
@@ -217,7 +218,7 @@ export function Dashboard({
   const activeTab: Tab = inSetup ? "vault" : tab;
   const activeIndex = TABS.findIndex((t) => t.id === activeTab);
   const showNav = !inSetup;
-  const title = inSetup ? "" : (TABS[activeIndex]?.label ?? "");
+  const title = inSetup ? "" : TABS[activeIndex] ? t(TABS[activeIndex].key) : "";
   const newest = newestRun;
 
   return (
@@ -242,20 +243,20 @@ export function Dashboard({
         {showNav ? (
           <nav aria-label="Sections" className={s.railNav}>
             <span aria-hidden className={s.railInd} style={{ transform: `translateY(${activeIndex * 62}px)` }} />
-            {TABS.map(({ id, label, Icon }) => (
+            {TABS.map(({ id, key, Icon }) => (
               <button
                 aria-current={activeTab === id ? "page" : undefined}
                 className={`${s.navItem} ${s.filled} ${activeTab === id ? s.navItemActive : ""}`}
                 key={id}
                 onClick={() => setTab(id)}
-                title={railOpen ? undefined : label}
+                title={railOpen ? undefined : t(key)}
                 type="button"
               >
                 <span className={s.railIcon}>
                   <Icon size={26} strokeWidth={2.4} />
                 </span>
                 {id === "activity" && activeTab !== "activity" && newest && feed.rows.length ? <NewDot newest={newest} /> : null}
-                <span className={s.railLabel}>{label}</span>
+                <span className={s.railLabel}>{t(key)}</span>
               </button>
             ))}
           </nav>
@@ -267,13 +268,13 @@ export function Dashboard({
             setRailOpen(false);
             setDrawer(true);
           }}
-          title={railOpen ? undefined : "Profile & settings"}
+          title={railOpen ? undefined : t("nav.settings")}
           type="button"
         >
           <span className={s.railIcon}>
             <Settings size={26} strokeWidth={2.4} />
           </span>
-          <span className={s.railLabel}>Profile &amp; settings</span>
+          <span className={s.railLabel}>{t("nav.settings")}</span>
         </button>
         <div className={s.sidebarSpacer} onClick={() => setRailOpen((o) => !o)} />
         <a
@@ -281,12 +282,12 @@ export function Dashboard({
           href="https://github.com/jayo14/speakpay#readme"
           rel="noreferrer"
           target="_blank"
-          title={railOpen ? undefined : "Help & support"}
+          title={railOpen ? undefined : t("nav.help")}
         >
           <span className={s.railIcon}>
             <CircleHelp size={26} strokeWidth={2.4} />
           </span>
-          <span className={s.railLabel}>Help &amp; support</span>
+          <span className={s.railLabel}>{t("nav.help")}</span>
         </a>
       </aside>
 
@@ -298,12 +299,12 @@ export function Dashboard({
             <label className={s.search}>
               <Search size={18} strokeWidth={2.25} />
               <input
-                aria-label="Search activity"
+                aria-label={t("nav.search")}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   if (e.target.value && tab !== "activity") setTab("activity");
                 }}
-                placeholder="Search activity…"
+                placeholder={t("nav.search")}
                 type="search"
                 value={query}
               />
@@ -341,7 +342,7 @@ export function Dashboard({
         <nav aria-label="Sections" className={s.dock}>
           <div className={s.dockIn}>
             <span aria-hidden className={s.dockInd} style={{ left: `calc(${activeIndex} * 33.333% + (33.333% - 64px) / 2)`, transition: "left 420ms var(--spring)" }} />
-            {TABS.map(({ id, label, Icon }) => (
+            {TABS.map(({ id, key, Icon }) => (
               <button
                 aria-current={activeTab === id ? "page" : undefined}
                 className={`${s.dockBtn} ${s.filled} ${activeTab === id ? s.dockActive : ""}`}
@@ -351,7 +352,7 @@ export function Dashboard({
               >
                 <Icon size={24} strokeWidth={activeTab === id ? 2.4 : 2} />
                 {id === "activity" && activeTab !== "activity" && newest ? <NewDot dock newest={newest} /> : null}
-                {label}
+                {t(key)}
               </button>
             ))}
           </div>
