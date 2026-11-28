@@ -75,7 +75,7 @@ export async function localizeSpeech(text: string, language?: string): Promise<s
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "llama-3.1-8b-instant",
+        model: "qwen/qwen3.8-27b",
         temperature: 0,
         messages: [
           {

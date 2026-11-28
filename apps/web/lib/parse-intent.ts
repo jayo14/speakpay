@@ -5,16 +5,21 @@ import { z } from "zod";
 
 import { parseIntent as parseRegexIntent } from "./intent";
 
-// Groq structured intent parser (openai/gpt-oss-20b, strict: true) with fast failover:
-// 1) Groq primary (openai/gpt-oss-20b, strict json_schema)
-// 2) Groq fallback (llama-3.3-70b-versatile, json_object)
-// 3) NVIDIA Build NIM failover (if NVIDIA_NIM_API_KEY is set)
-// 4) Emergency regex fallback (parseIntent) ONLY if keys are missing or all LLMs fail.
+// Groq structured intent parser (openai/gpt-oss-20b, strict: true) with 4-model fast failover:
+// 1) groq: openai/gpt-oss-20b (strict json_schema)
+// 2) groq: openai/gpt-oss-120b (strict json_schema)
+// 3) groq: qwen/qwen3.8-27b (json_object)
+// 4) nvidia-nim: nvidia/nemotron-3.5-lightning-30b-a3b (json_object)
+// 5) Emergency regex fallback (parseIntent) ONLY if keys are missing or all 4 models fail.
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const NVIDIA_NIM_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
-const PRIMARY_MODEL = "openai/gpt-oss-20b";
-const FALLBACK_GROQ_MODEL = "llama-3.3-70b-versatile";
+const GROQ_FAILOVER_CHAIN = [
+  { model: "openai/gpt-oss-20b", strictSchema: true },
+  { model: "openai/gpt-oss-120b", strictSchema: true },
+  { model: "qwen/qwen3.8-27b", strictSchema: false },
+] as const;
+const NIM_FALLBACK_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
 const LLM_TIMEOUT_MS = 5_000;
 
 export const VOICE_INTENT_JSON_SCHEMA = {
@@ -174,54 +179,40 @@ export async function parseVoiceIntent(transcript: string, appBaseUrl: string): 
   const nimKey = process.env.NVIDIA_NIM_API_KEY?.trim();
 
   if (groqKey) {
-    try {
-      const intent = await callChatCompletion({
-        url: GROQ_URL,
-        apiKey: groqKey,
-        model: process.env.GROQ_INTENT_MODEL?.trim() || PRIMARY_MODEL,
-        system,
-        transcript,
-        strictSchema: true,
-      });
-      console.info(`[parse-intent] provider=groq:${PRIMARY_MODEL} action=${intent.action}`);
-      return { intent, provider: `groq:${PRIMARY_MODEL}` };
-    } catch (e) {
-      console.warn(`[parse-intent] Groq primary (${PRIMARY_MODEL}) failed:`, e instanceof Error ? e.message : e);
-    }
-
-    try {
-      const intent = await callChatCompletion({
-        url: GROQ_URL,
-        apiKey: groqKey,
-        model: FALLBACK_GROQ_MODEL,
-        system,
-        transcript,
-        strictSchema: false,
-      });
-      console.info(`[parse-intent] provider=groq:${FALLBACK_GROQ_MODEL} action=${intent.action}`);
-      return { intent, provider: `groq:${FALLBACK_GROQ_MODEL}` };
-    } catch (e) {
-      console.warn(`[parse-intent] Groq fallback (${FALLBACK_GROQ_MODEL}) failed:`, e instanceof Error ? e.message : e);
+    for (const entry of GROQ_FAILOVER_CHAIN) {
+      try {
+        const intent = await callChatCompletion({
+          url: GROQ_URL,
+          apiKey: groqKey,
+          model: entry.model,
+          system,
+          transcript,
+          strictSchema: entry.strictSchema,
+        });
+        console.info(`[parse-intent] provider=groq:${entry.model} action=${intent.action}`);
+        return { intent, provider: `groq:${entry.model}` };
+      } catch (e) {
+        console.warn(`[parse-intent] Groq (${entry.model}) failed:`, e instanceof Error ? e.message : e);
+      }
     }
   } else {
     console.warn("[parse-intent] GROQ_API_KEY is missing; skipping Groq.");
   }
 
   if (nimKey) {
-    const nimModel = process.env.NVIDIA_NIM_MODEL?.trim() || "meta/llama-3.3-70b-instruct";
     try {
       const intent = await callChatCompletion({
         url: NVIDIA_NIM_URL,
         apiKey: nimKey,
-        model: nimModel,
+        model: NIM_FALLBACK_MODEL,
         system,
         transcript,
         strictSchema: false,
       });
-      console.info(`[parse-intent] provider=nvidia-nim:${nimModel} action=${intent.action}`);
-      return { intent, provider: `nvidia-nim:${nimModel}` };
+      console.info(`[parse-intent] provider=nvidia-nim:${NIM_FALLBACK_MODEL} action=${intent.action}`);
+      return { intent, provider: `nvidia-nim:${NIM_FALLBACK_MODEL}` };
     } catch (e) {
-      console.warn(`[parse-intent] NVIDIA NIM (${nimModel}) failed:`, e instanceof Error ? e.message : e);
+      console.warn(`[parse-intent] NVIDIA NIM (${NIM_FALLBACK_MODEL}) failed:`, e instanceof Error ? e.message : e);
     }
   }
 
