@@ -56,10 +56,10 @@ export function WelcomeStep() {
   const { set } = usePrefs()
   return (
     <Screen scroll={false}>
-      <Row>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-          <LogoTile size={36} />
-          <Txt style={{ fontFamily: fonts.bold, fontSize: 18 }}>SpeakPay</Txt>
+      <Row style={{ marginTop: 12 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+          <LogoTile size={44} />
+          <Txt style={{ fontFamily: fonts.bold, fontSize: 22 }}>SpeakPay</Txt>
         </View>
         <View style={{ backgroundColor: p.surface, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 }}>
           <Txt style={{ fontFamily: fonts.semibold }} variant="small">
@@ -67,7 +67,7 @@ export function WelcomeStep() {
           </Txt>
         </View>
       </Row>
-      <View style={{ flex: 1, gap: 28, justifyContent: 'center', minHeight: 520 }}>
+      <View style={{ flex: 1, gap: 24, justifyContent: 'center', paddingTop: 16 }}>
         <WelcomeArt />
         <View style={{ alignItems: 'center', gap: 10 }}>
           <Txt style={{ fontSize: 40, letterSpacing: -1, lineHeight: 44, textAlign: 'center' }} variant="h1">
