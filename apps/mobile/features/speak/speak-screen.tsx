@@ -276,7 +276,7 @@ export function SpeakScreen({
   })
 
   const command = useMutation({
-    mutationFn: (uri: string) => apiPostAudio<VoiceCommandResponse>('/api/voice-command', uri, { vault_pda: vault.vault_pda, owner_pubkey: owner, client: 'mobile' }),
+    mutationFn: (uri: string) => apiPostAudio<VoiceCommandResponse>('/api/voice-command', uri, { vault_pda: vault.vault_pda, owner_pubkey: owner, client: 'mobile', language: prefs.language || 'en' }),
     onSuccess: (r) => {
       void playTts(r.tts_audio_base64)
       if (r.status === 'AWAITING_APPROVAL' && r.pending) {

@@ -21,12 +21,18 @@ export class ElevenLabsError extends Error {
   }
 }
 
+const SUPPORTED_LANGUAGES = new Set(["en", "yo", "ig", "es", "fr"]);
+
 /** POST /v1/speech-to-text (multipart). Returns the exact transcript text. */
-export async function transcribe(audio: Blob, filename: string): Promise<string> {
+export async function transcribe(audio: Blob, filename: string, language?: string): Promise<string> {
   const form = new FormData();
   form.append("file", audio, filename);
   form.append("model_id", requireEnv("ELEVENLABS_STT_MODEL_ID")); // default scribe_v3
-  form.append("language_code", "en");
+  const lang = language && SUPPORTED_LANGUAGES.has(language) ? language : "en";
+  // Scribe v3 supports ISO-639 codes; pass 'en' when English, or omit to auto-detect Yorùbá/Igbo/etc. if needed.
+  if (lang === "en" || lang === "es" || lang === "fr") {
+    form.append("language_code", lang);
+  }
   for (const term of STT_KEYTERMS) form.append("keyterms", term);
 
   let res: Response;
@@ -49,13 +55,61 @@ export async function transcribe(audio: Blob, filename: string): Promise<string>
   return typeof body.text === "string" ? body.text.trim() : "";
 }
 
+const LANG_NAMES: Record<string, string> = {
+  yo: "Yorùbá",
+  ig: "Igbo",
+  es: "Spanish",
+  fr: "French",
+};
+
+/** Translates short spoken verdicts for accessibility when language !== "en" (0ms overhead for English). */
+export async function localizeSpeech(text: string, language?: string): Promise<string> {
+  if (!language || language === "en" || !(language in LANG_NAMES)) return text;
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  if (!groqKey) return text;
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${groqKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "llama-3.1-8b-instant",
+        temperature: 0,
+        messages: [
+          {
+            role: "system",
+            content: `Translate the following short voice-assistant payment status into natural ${LANG_NAMES[language]}. Keep numbers, SOL/USDC amounts, and brand names exact. Output ONLY the translated sentence.`,
+          },
+          { role: "user", content: text },
+        ],
+      }),
+      signal: AbortSignal.timeout(2_500),
+    });
+    if (!res.ok) return text;
+    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string | null } }> };
+    const out = data.choices?.[0]?.message?.content?.trim();
+    return out || text;
+  } catch {
+    return text;
+  }
+}
+
 /**
  * POST /v1/text-to-speech/{voice_id}. Returns base64 MP3, or null on any failure:
  * TTS never fails a run (PRD §5.2) — clients show the text instead.
  */
-export async function speak(text: string): Promise<string | null> {
+export async function speak(text: string, language?: string): Promise<string | null> {
   try {
     const voice = encodeURIComponent(requireEnv("ELEVENLABS_VOICE_ID"));
+    const body: Record<string, unknown> = {
+      text,
+      model_id: requireEnv("ELEVENLABS_TTS_MODEL_ID"), // default eleven_flash_v2_5
+    };
+    if (language && (language === "es" || language === "fr" || language === "en")) {
+      body.language_code = language;
+    }
     const res = await fetch(`${BASE}/text-to-speech/${voice}?output_format=mp3_44100_128`, {
       method: "POST",
       headers: {
@@ -63,7 +117,7 @@ export async function speak(text: string): Promise<string | null> {
         "Content-Type": "application/json",
         Accept: "audio/mpeg",
       },
-      body: JSON.stringify({ text, model_id: requireEnv("ELEVENLABS_TTS_MODEL_ID") }), // default eleven_flash_v2_5
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {

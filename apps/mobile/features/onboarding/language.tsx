@@ -1,18 +1,18 @@
-import { useId } from 'react'
+import { ChevronDown } from 'lucide-react-native'
+import { useId, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Svg, { ClipPath, Defs, Path, Rect } from 'react-native-svg'
 import { Txt } from '@/components/ui'
-import { fonts } from '@/constants/theme'
+import { fonts, radius } from '@/constants/theme'
 import { usePalette } from '@/features/prefs/prefs-provider'
 
-// Language preference. UI only for now: the choice is saved, but SpeakPay still speaks and listens in
-// English until other languages ship (docs/IDEAS.md). Same options as the web app.
+// Language preference for accessibility: passed to ElevenLabs STT/TTS and response localization.
 export const LANGUAGES = [
   { id: 'en', name: 'English', native: 'Default', flag: 'gb', ready: true },
-  { id: 'yo', name: 'Yorùbá', native: 'Èdè Yorùbá', flag: 'ng', ready: false },
-  { id: 'ig', name: 'Igbo', native: 'Asụsụ Igbo', flag: 'ng', ready: false },
-  { id: 'es', name: 'Spanish', native: 'Español', flag: 'es', ready: false },
-  { id: 'fr', name: 'French', native: 'Français', flag: 'fr', ready: false },
+  { id: 'yo', name: 'Yorùbá', native: 'Èdè Yorùbá', flag: 'ng', ready: true },
+  { id: 'ig', name: 'Igbo', native: 'Asụsụ Igbo', flag: 'ng', ready: true },
+  { id: 'es', name: 'Spanish', native: 'Español', flag: 'es', ready: true },
+  { id: 'fr', name: 'French', native: 'Français', flag: 'fr', ready: true },
 ] as const
 
 type FlagId = (typeof LANGUAGES)[number]['flag']
@@ -64,51 +64,73 @@ export function Flag({ id, size = 30 }: { id: FlagId; size?: number }) {
 
 export function LanguageChoices({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const p = usePalette()
+  const [open, setOpen] = useState(false)
+  const current = LANGUAGES.find((l) => l.id === value) ?? LANGUAGES[0]
+
   return (
-    <View accessibilityRole="radiogroup" style={{ gap: 10 }}>
-      {LANGUAGES.map((l) => {
-        const on = value === l.id
-        return (
-          <Pressable
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
-            key={l.id}
-            onPress={() => onChange(l.id)}
-            style={({ pressed }) => ({
-              alignItems: 'center',
-              backgroundColor: on ? p.primarySoft : p.surface,
-              borderColor: on ? p.primary : p.line,
-              borderRadius: 18,
-              borderWidth: 1.5,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              padding: 16,
-              transform: [{ scale: pressed ? 0.98 : 1 }],
-            })}
-          >
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 14 }}>
-              <Flag id={l.flag} />
-              <View>
-                <Txt style={{ fontFamily: fonts.bold, fontSize: 16 }}>{l.name}</Txt>
-                <Txt variant="small">{l.native}</Txt>
-              </View>
-            </View>
-            {l.ready ? null : (
-              <View style={{ backgroundColor: p.surface2, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
-                <Txt style={{ fontFamily: fonts.bold, fontSize: 13 }} variant="small">
-                  Coming soon
+    <View style={{ gap: 6 }}>
+      <Pressable
+        accessibilityLabel="Language"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((o) => !o)}
+        style={{
+          alignItems: 'center',
+          backgroundColor: p.surface2,
+          borderColor: p.line,
+          borderRadius: radius.field,
+          borderWidth: 1,
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          minHeight: 52,
+          paddingHorizontal: 14,
+        }}
+      >
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+          <Flag id={current.flag} size={26} />
+          <Txt style={{ fontFamily: fonts.semibold, fontSize: 15 }}>
+            {current.name} ({current.native})
+          </Txt>
+        </View>
+        <ChevronDown color={p.textMuted} size={18} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+      </Pressable>
+
+      {open ? (
+        <View style={{ backgroundColor: p.surface, borderColor: p.line, borderRadius: radius.field, borderWidth: 1, overflow: 'hidden' }}>
+          {LANGUAGES.map((l) => {
+            const on = current.id === l.id
+            return (
+              <Pressable
+                accessibilityRole="menuitem"
+                key={l.id}
+                onPress={() => {
+                  onChange(l.id)
+                  setOpen(false)
+                }}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: on ? p.primarySoft : p.surface,
+                  flexDirection: 'row',
+                  gap: 12,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                }}
+              >
+                <Flag id={l.flag} size={24} />
+                <Txt style={{ color: on ? p.primary : p.text, fontFamily: on ? fonts.bold : fonts.regular, fontSize: 15 }}>
+                  {l.name} ({l.native})
                 </Txt>
-              </View>
-            )}
-          </Pressable>
-        )
-      })}
+              </Pressable>
+            )
+          })}
+        </View>
+      ) : null}
     </View>
   )
 }
 
 export function LanguageNote({ value }: { value: string }) {
   const l = LANGUAGES.find((x) => x.id === value)
-  if (!l || l.ready) return null
-  return <Txt variant="small">Saved. SpeakPay will switch to {l.name} when it&apos;s ready; until then it speaks and listens in English.</Txt>
+  if (!l || l.id === 'en') return null
+  return <Txt variant="small">SpeakPay will listen and reply with spoken {l.name} accessibility support.</Txt>
 }

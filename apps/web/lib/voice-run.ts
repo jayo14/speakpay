@@ -4,12 +4,13 @@ import { explorerTxUrl, type ClientKind, type Intent, type PendingPayment, type 
 import { NextResponse } from "next/server";
 
 import { insertAuditRun } from "./audit";
-import { speak } from "./elevenlabs";
+import { localizeSpeech, speak } from "./elevenlabs";
 import type { PendingRow } from "./pending";
 
 export interface RunOutcome {
   vaultPda: string;
   client: ClientKind;
+  language?: string;
   status: RunStatus;
   transcript: string;
   intent: Intent;
@@ -28,8 +29,9 @@ export interface RunOutcome {
 
 /** Every final outcome: speak the verdict, write one real audit row, answer the client (PRD §6.4). */
 export async function finishRun(r: RunOutcome, timings: Timings, t0: number): Promise<NextResponse<VoiceCommandResponse>> {
+  const spokenText = await localizeSpeech(r.speech, r.language);
   const tTts = Date.now();
-  const tts = await speak(r.speech);
+  const tts = await speak(spokenText, r.language);
   timings.tts = Date.now() - tTts;
   timings.total = Date.now() - t0;
   const runId = await insertAuditRun({
@@ -49,7 +51,7 @@ export async function finishRun(r: RunOutcome, timings: Timings, t0: number): Pr
     tx_signature: r.signature ?? null,
     amount_lamports: r.amount ?? null,
     recipient_pubkey: r.recipient ?? null,
-    speech_text: r.speech,
+    speech_text: spokenText,
     timings_ms: timings,
   });
   return NextResponse.json({
@@ -67,7 +69,7 @@ export async function finishRun(r: RunOutcome, timings: Timings, t0: number): Pr
     error_code: runId ? (r.errorCode ?? null) : (r.errorCode ?? "AUDIT_WRITE_FAILED"),
     error_number: r.errorNumber ?? null,
     next_action: r.nextAction ?? "none",
-    speech_text: r.speech,
+    speech_text: spokenText,
     tts_audio_base64: tts,
     timings_ms: timings,
     pending: null,

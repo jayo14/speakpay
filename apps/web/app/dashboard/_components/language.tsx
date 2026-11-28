@@ -6,14 +6,13 @@ import s from "../dashboard.module.css";
 import { StepHead } from "./step-head";
 import { LANGUAGE_KEY, useLocalSetting } from "./use-local-setting";
 
-// Language preference. UI only for now: the choice is saved, but SpeakPay still speaks and listens in
-// English until other languages ship (docs/IDEAS.md).
+// Language preference for accessibility: passed to ElevenLabs STT/TTS and response localization.
 export const LANGUAGES = [
   { id: "en", name: "English", native: "Default", flag: "gb", ready: true },
-  { id: "yo", name: "Yorùbá", native: "Èdè Yorùbá", flag: "ng", ready: false },
-  { id: "ig", name: "Igbo", native: "Asụsụ Igbo", flag: "ng", ready: false },
-  { id: "es", name: "Spanish", native: "Español", flag: "es", ready: false },
-  { id: "fr", name: "French", native: "Français", flag: "fr", ready: false },
+  { id: "yo", name: "Yorùbá", native: "Èdè Yorùbá", flag: "ng", ready: true },
+  { id: "ig", name: "Igbo", native: "Asụsụ Igbo", flag: "ng", ready: true },
+  { id: "es", name: "Spanish", native: "Español", flag: "es", ready: true },
+  { id: "fr", name: "French", native: "Français", flag: "fr", ready: true },
 ] as const;
 
 type FlagId = (typeof LANGUAGES)[number]["flag"];
@@ -57,40 +56,33 @@ export function Flag({ id, size = 30 }: { id: FlagId; size?: number }) {
 }
 
 export function LanguageChoices({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const current = LANGUAGES.find((l) => l.id === value) ?? LANGUAGES[0];
   return (
-    <div aria-label="Language" className={s.stack} role="radiogroup" style={{ gap: 10 }}>
-      {LANGUAGES.map((l) => (
-        <button
-          aria-checked={value === l.id}
-          className={`${s.preset} ${value === l.id ? s.presetActive : ""}`}
-          key={l.id}
-          onClick={() => onChange(l.id)}
-          role="radio"
-          style={{ alignItems: "center", flexDirection: "row", justifyContent: "space-between" }}
-          type="button"
-        >
-          <span style={{ alignItems: "center", display: "flex", gap: 14 }}>
-            <Flag id={l.flag} />
-            <span>
-              <span className={s.presetName} style={{ display: "block" }}>
-                {l.name}
-              </span>
-              <span className={`${s.muted} ${s.small}`}>{l.native}</span>
-            </span>
-          </span>
-          {l.ready ? null : <span className={s.status}>Coming soon</span>}
-        </button>
-      ))}
+    <div style={{ alignItems: "center", display: "flex", gap: 10, width: "100%" }}>
+      <Flag id={current.flag} size={28} />
+      <select
+        aria-label="Language"
+        className={s.input}
+        onChange={(e) => onChange(e.target.value)}
+        style={{ cursor: "pointer", flex: 1 }}
+        value={current.id}
+      >
+        {LANGUAGES.map((l) => (
+          <option key={l.id} value={l.id}>
+            {l.name} ({l.native})
+          </option>
+        ))}
+      </select>
     </div>
   );
 }
 
 export function LanguageNote({ value }: { value: string }) {
   const l = LANGUAGES.find((x) => x.id === value);
-  if (!l || l.ready) return null;
+  if (!l || l.id === "en") return null;
   return (
     <p className={`${s.muted} ${s.small}`}>
-      Saved. SpeakPay will switch to {l.name} when it&apos;s ready; until then it speaks and listens in English.
+      SpeakPay will listen and reply with spoken {l.name} accessibility support.
     </p>
   );
 }

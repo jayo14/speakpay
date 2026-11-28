@@ -206,6 +206,7 @@ export function SpeakView({
         form.append("vault_pda", vault.vault_pda);
         form.append("owner_pubkey", owner);
         form.append("client", "web");
+        form.append("language", localStorage.getItem("speakpay.language") || "en");
         const r = await apiPostForm<VoiceCommandResponse>("/api/voice-command", form);
         playTts(r.tts_audio_base64);
         if (r.status === "AWAITING_APPROVAL" && r.pending) {
