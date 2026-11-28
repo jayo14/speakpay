@@ -260,21 +260,26 @@ export function Dashboard({
             ))}
           </nav>
         ) : null}
-        <span className={s.railSep} />
-        <button
-          className={`${s.navItem} ${s.filled}`}
-          onClick={() => {
-            setRailOpen(false);
-            setDrawer(true);
-          }}
-          title={railOpen ? undefined : "Profile & settings"}
-          type="button"
-        >
-          <span className={s.railIcon}>
-            <Settings size={26} strokeWidth={2.4} />
-          </span>
-          <span className={s.railLabel}>Profile &amp; settings</span>
-        </button>
+        {/* No profile or settings until setup is finished: there's no profile yet. */}
+        {showNav ? (
+          <>
+          <span className={s.railSep} />
+          <button
+            className={`${s.navItem} ${s.filled}`}
+            onClick={() => {
+              setRailOpen(false);
+              setDrawer(true);
+            }}
+            title={railOpen ? undefined : "Profile & settings"}
+            type="button"
+          >
+            <span className={s.railIcon}>
+              <Settings size={26} strokeWidth={2.4} />
+            </span>
+            <span className={s.railLabel}>Profile &amp; settings</span>
+          </button>
+          </>
+        ) : null}
         <div className={s.sidebarSpacer} onClick={() => setRailOpen((o) => !o)} />
         <a
           className={`${s.navItem} ${s.filled}`}
@@ -311,21 +316,25 @@ export function Dashboard({
           ) : null}
           <ThemeSeg />
           {showNav ? <BellMenu onOpen={(r) => setBellReceipt(receiptFromRow(r))} rows={feed.rows} /> : null}
-          <button aria-label="Profile and settings" className={s.who} onClick={() => setDrawer(true)} type="button">
-            <Avatar color={avatar} size={44} username={username} />
-            <span>
-              <b>{username ? `@${username}` : "Your profile"}</b>
-              {owner ? <small>{short(owner, 4)}</small> : null}
-            </span>
-            <ChevronDown size={16} strokeWidth={2.25} />
-          </button>
+          {showNav ? (
+            <button aria-label="Profile and settings" className={s.who} onClick={() => setDrawer(true)} type="button">
+              <Avatar color={avatar} size={44} username={username} />
+              <span>
+                <b>{username ? `@${username}` : "Your profile"}</b>
+                {owner ? <small>{short(owner, 4)}</small> : null}
+              </span>
+              <ChevronDown size={16} strokeWidth={2.25} />
+            </button>
+          ) : null}
         </header>
 
         {/* Phone + tablet header */}
         <header className={s.topbar}>
-          <button aria-label="Profile and settings" className={s.avatarBtn} onClick={() => setDrawer(true)} type="button">
-            <Avatar color={avatar} size={40} username={username} />
-          </button>
+          {showNav ? (
+            <button aria-label="Profile and settings" className={s.avatarBtn} onClick={() => setDrawer(true)} type="button">
+              <Avatar color={avatar} size={40} username={username} />
+            </button>
+          ) : null}
           {title ? <h1 className={s.pageTitle}>{title}</h1> : <span style={{ flex: 1 }}><Logo size={26} /></span>}
           <ThemeToggle />
           {showNav ? <BellMenu onOpen={(r) => setBellReceipt(receiptFromRow(r))} rows={feed.rows} /> : null}
