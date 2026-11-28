@@ -514,3 +514,24 @@
   .wText p { max-width: 380px; font-size: 18px; }
   .fine { text-align: left; }
 }
+
+/* ---------- Approve before paying ---------- */
+.notice {
+  position: fixed; z-index: 38; top: 14px; left: 16px; right: 16px; margin: 0 auto; max-width: 620px;
+  display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 20px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-float);
+  animation: noticeIn 420ms var(--spring);
+}
+@media (min-width: 1024px) { .notice { left: 108px; top: 100px; } }
+@keyframes noticeIn { from { opacity: 0; transform: translateY(-24px) scale(0.98); } }
+.noticeIcon { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--paid-soft); color: var(--paid); animation: ring 1.2s var(--ease) 2; }
+@keyframes ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-14deg); } 40% { transform: rotate(12deg); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(4deg); } }
+.btnGo {
+  min-height: 44px; padding: 0 18px; border-radius: var(--radius-pill); border: 0; cursor: pointer; flex: none;
+  background: var(--paid); color: var(--on-paid); font-size: 15px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  transition: transform 300ms var(--spring), opacity var(--t-fast) var(--ease);
+}
+.btnGo:active:not(:disabled) { transform: scale(0.95); }
+.btnGo:disabled { opacity: 0.45; cursor: not-allowed; }
+.btnGoBig { min-height: 56px; font-size: 17px; width: 100%; }

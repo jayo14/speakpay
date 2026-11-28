@@ -9,6 +9,7 @@ import { describeRun, formatSol, type Tone } from "@/lib/client/describe-run";
 
 import s from "../dashboard.module.css";
 import { ActivityRow } from "./activity-view";
+import { ApprovalBar, ApprovalSheet } from "./approval";
 import { IceCube } from "./ice-cube";
 import { playTts } from "./play-tts";
 import { receiptFromRow, receiptFromVoice, type Receipt } from "./receipt";
@@ -138,6 +139,12 @@ export function SpeakView({
   const [resultAt, setResultAt] = useState<string>("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [frozenNote, setFrozenNote] = useState<string | null>(null);
+  // A verified payment waiting for the owner: notification bar → details sheet → Proceed or Cancel.
+  const [pending, setPending] = useState<VoiceCommandResponse | null>(null);
+  const [barHidden, setBarHidden] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [deciding, setDeciding] = useState<"confirm" | "cancel" | null>(null);
+  const [decideError, setDecideError] = useState<string | null>(null);
   const [freezeError, setFreezeError] = useState<string | null>(null);
   const [liveWordsOn] = useLocalSetting(LIVE_WORDS_KEY, "1");
   const { words: liveWords, start: liveStart, stop: liveStop, clear: liveClear } = useLiveWords(vault.vault_pda, owner);
@@ -200,12 +207,21 @@ export function SpeakView({
         form.append("owner_pubkey", owner);
         form.append("client", "web");
         const r = await apiPostForm<VoiceCommandResponse>("/api/voice-command", form);
+        playTts(r.tts_audio_base64);
+        if (r.status === "AWAITING_APPROVAL" && r.pending) {
+          // Nothing has moved yet: ask the owner to check the details first.
+          setResult(null);
+          setPending(r);
+          setBarHidden(false);
+          setDecideError(null);
+          vibrate([20, 60, 20]);
+          return;
+        }
         setResult(r);
         setResultAt(new Date().toISOString());
         setFrozenNote(null);
         const tone = describeRun({ ...r, kind: "voice" }).tone;
         if (tone !== "neutral") showResult(tone);
-        playTts(r.tts_audio_base64);
         // Voice kill switch: open the wallet straight away (PRD §2).
         if (r.next_action === "sign_freeze") void approveFreeze(r.run_id);
       } catch (e) {
@@ -217,6 +233,34 @@ export function SpeakView({
       }
     },
     [vault.vault_pda, owner, onRun, approveFreeze, showResult, liveClear],
+  );
+
+  const decide = useCallback(
+    async (choice: "confirm" | "cancel") => {
+      if (!pending?.pending) return;
+      setDeciding(choice);
+      setDecideError(null);
+      try {
+        const r = await apiPost<VoiceCommandResponse>(`/api/voice-command/${choice}`, {
+          pending_id: pending.pending.pending_id,
+          owner_pubkey: owner,
+          client: "web",
+        });
+        setPending(null);
+        setSheetOpen(false);
+        setResult(r);
+        setResultAt(new Date().toISOString());
+        const tone = describeRun({ ...r, kind: "voice" }).tone;
+        if (tone !== "neutral") showResult(tone);
+        playTts(r.tts_audio_base64);
+      } catch (e) {
+        setDecideError(errorText(e));
+      } finally {
+        setDeciding(null);
+        onRun();
+      }
+    },
+    [pending, owner, showResult, onRun],
   );
 
   const stop = useCallback(
@@ -233,6 +277,8 @@ export function SpeakView({
   const start = useCallback(async () => {
     if (busy || recording) return;
     setHint(null);
+    setPending(null);
+    setSheetOpen(false);
     setFlash(null);
     setTapMode(false);
     cancelled.current = false;
@@ -314,7 +360,8 @@ export function SpeakView({
     else setTapMode(true);
   };
 
-  const phase = recording ? "listening" : busy ? "working" : flash ? "done" : "idle";
+  const waiting = pending?.pending ?? null;
+  const phase = recording ? "listening" : busy ? "working" : waiting ? "approve" : flash ? "done" : "idle";
   const st = vaultState(data, now);
   const d = result ? describeRun({ ...result, kind: "voice" }) : null;
   const heard = `${liveWords.firm} ${liveWords.guess}`.trim();
@@ -324,8 +371,10 @@ export function SpeakView({
       ? "SpeakPay is listening…"
       : phase === "working"
         ? "Processing…"
-        : phase === "done" && d
-          ? d.detail
+        : phase === "approve"
+          ? "Verified · waiting for your approval"
+          : phase === "done" && d
+            ? d.detail
           : vault.is_frozen
             ? "Your vault is frozen"
             : `${st.label} · ${formatSol(data.vault_funds_lamports)} in your vault`;
@@ -342,6 +391,8 @@ export function SpeakView({
     );
   } else if (phase === "working") {
     say = <span className={s.processing}>{heard || "Processing what you said…"}</span>;
+  } else if (phase === "approve" && waiting) {
+    say = `Ready to pay ${waiting.vendor_name} ${formatSol(waiting.amount_lamports)}`;
   } else if (phase === "done" && frozenNote) {
     say = frozenNote;
   } else if (phase === "done" && d) {
@@ -355,7 +406,7 @@ export function SpeakView({
   }
 
   const stageHint =
-    phase === "listening" ? (tapMode ? "Tap send when you’re done, or ✕ to cancel" : "Let go when you’re done") : phase === "working" ? "Checking the page and your limits" : "Tap or hold to speak";
+    phase === "listening" ? (tapMode ? "Tap send when you’re done, or ✕ to cancel" : "Let go when you’re done") : phase === "working" ? "Checking the page and your limits" : phase === "approve" ? "Nothing is sent until you approve" : "Tap or hold to speak";
 
   return (
     <div className={`${s.speakGrid} ${s.wide}`}>
@@ -399,6 +450,11 @@ export function SpeakView({
           {status}
         </div>
         <p className={s.say}>{say}</p>
+        {phase === "approve" ? (
+          <button className={s.btnGo} onClick={() => setSheetOpen(true)} type="button">
+            Proceed · check the details
+          </button>
+        ) : null}
         {phase === "done" && result?.transcript ? <p className={`${s.muted} ${s.small}`}>You said “{result.transcript}”</p> : null}
 
         <div className={s.controls}>
@@ -511,6 +567,20 @@ export function SpeakView({
         </p>
       </div>
 
+      {waiting && !barHidden && !sheetOpen ? <ApprovalBar onDismiss={() => setBarHidden(true)} onProceed={() => setSheetOpen(true)} pending={waiting} /> : null}
+      {waiting && sheetOpen ? (
+        <ApprovalSheet
+          busy={deciding}
+          error={decideError}
+          onCancel={() => void decide("cancel")}
+          onClose={() => setSheetOpen(false)}
+          onConfirm={() => void decide("confirm")}
+          pending={waiting}
+          spentToday={now - vault.window_start_ts < 86_400 ? vault.daily_spent_lamports : 0}
+          transcript={pending?.transcript ?? ""}
+          vault={vault}
+        />
+      ) : null}
       {receipt ? <ReceiptSheet onClose={() => setReceipt(null)} receipt={receipt} /> : null}
     </div>
   );
