@@ -489,6 +489,7 @@ skips all of this.*
 | `GET /api/vault/[owner]` | — | `{ vault: VaultState \| null, vault_funds_lamports, delegate_pubkey }` | Live chain read (source of truth). |
 | `POST /api/audit/freeze` | JSON `{ vault_pda, tx_signature, client, parent_run_id? }` | `{ run_id, status: "FROZEN", speech_text, tts_audio_base64 }` | Verifies the tx succeeded and PDA `is_frozen == true` before inserting. |
 | `POST /api/tts` | JSON `{ text }` (≤ 200 chars) | `{ tts_audio_base64 }` | For client-side verdicts. |
+| `POST /api/stt-token` | JSON `{ vault_pda, owner_pubkey }` | `{ token, model_id: "scribe_v2_realtime", max_session_secs: 20 }` | Live-words preview only. Same owner check as `/api/voice-command`, then `POST /v1/single-use-token/realtime_scribe` with `max_session_duration_seconds: 20`. The client streams 16 kHz PCM to `wss://api.elevenlabs.io/v1/speech-to-text/realtime` (VAD commits, keyterms) and shows partial and committed text in light grey. **The payment still uses the REST transcript.** `Cache-Control: no-store`. |
 | `GET /api/audit/verify/[id]` | — | `{ match: boolean, recomputed_hash, onchain_hash, source: "event"\|"account" }` | Recomputes hash from the row's preimage fields; decodes `ExecutionAudited` from the tx's logs. |
 | `GET /api/health` | — | `{ ok, rpc_ok, program_deployed, delegate_balance_lamports, env_missing: string[] }` | Never returns secret values. |
 
@@ -727,7 +728,7 @@ paragraph containing the injection text (§5.4).
 
 - DEX / Jupiter swaps, SPL/USDC transfers, any token other than native SOL.
 - Expo Go support, iOS build, web-wrapper APK.
-- WebRTC / full-duplex voice agents, wake words, streaming STT.
+- WebRTC / full-duplex voice agents, wake words. (Streaming STT is allowed **only** for the live-words preview via `/api/stt-token`; it never feeds intent, evidence or payments.)
 - Firecrawl `/crawl`, `/extract`, `/agent`, `/map`, or multi-page browsing in the demo path.
 - Scraping arbitrary user-spoken URLs or third-party live merchants.
 - Multi-agent orchestration, fine-tuning, RAG, memory.
