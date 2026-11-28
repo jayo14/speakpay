@@ -24,11 +24,7 @@ export type ServerEnvName = (typeof REQUIRED_SERVER_ENV)[number];
 
 /** Names (never values) of required variables that are unset or empty. */
 export function missingEnv(): string[] {
-  const missing: string[] = REQUIRED_SERVER_ENV.filter((k) => !process.env[k]?.trim());
-  if (process.env.INTENT_LLM_ENABLED === "true" && !process.env.ANTHROPIC_API_KEY?.trim()) {
-    missing.push("ANTHROPIC_API_KEY");
-  }
-  return missing;
+  return REQUIRED_SERVER_ENV.filter((k) => !process.env[k]?.trim());
 }
 
 export class MissingEnvError extends Error {
@@ -38,12 +34,12 @@ export class MissingEnvError extends Error {
   }
 }
 
-export function requireEnv(name: ServerEnvName | "ANTHROPIC_API_KEY"): string {
+export function requireEnv(name: ServerEnvName): string {
   const v = process.env[name]?.trim();
   if (!v) throw new MissingEnvError(name);
   return v;
 }
 
-export function flag(name: "ROGUE_SIM_ENABLED" | "INTENT_LLM_ENABLED"): boolean {
+export function flag(name: "ROGUE_SIM_ENABLED"): boolean {
   return process.env[name] === "true";
 }

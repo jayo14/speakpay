@@ -46,9 +46,8 @@ Configured in `Anchor.toml` and your local Solana CLI config, not env files.
 | `ELEVENLABS_TTS_MODEL_ID` | server config | `eleven_flash_v2_5` | TTS |
 | `SUPABASE_SERVICE_ROLE_KEY` | **SECRET** | service_role / secret key | `lib/supabase-server.ts` (all writes) |
 | `ROGUE_SIM_ENABLED` | server config | `true` | gates `/api/simulate-rogue` |
-| `INTENT_LLM_ENABLED` | server config | `false` | optional LLM fallback in `lib/intent.ts` |
-| `INTENT_LLM_MODEL` | server config | `claude-haiku-5-5` | LLM fallback model |
-| `ANTHROPIC_API_KEY` | **SECRET** (optional) | `sk-ant-…` | only if `INTENT_LLM_ENABLED=true` |
+| `GROQ_API_KEY` | **SECRET** | `gsk_…` (from [console.groq.com/keys](https://console.groq.com/keys)) | primary strict JSON intent parser (`lib/parse-intent.ts`) |
+| `NVIDIA_NIM_API_KEY` | **SECRET** (optional) | `nvapi-…` (from build.nvidia.com) | failover intent parser if Groq is unreachable |
 
 ### 1.3 `apps/mobile` (Expo — `.env` locally, EAS env for builds)
 
@@ -188,10 +187,11 @@ Verify the key and the injection flag on Friday night against the deployed `/mer
 5. Apply schema: `supabase link --project-ref $SUPABASE_PROJECT_REF` then `pnpm db:push`.
 6. Database → Publications → confirm `supabase_realtime` includes `audit_runs` and `vault_profiles`.
 
-### 2.9 LLM intent fallback (optional)
+### 2.9 Groq & NVIDIA Build NIM intent parser
 
-Only if `INTENT_LLM_ENABLED=true`: console.anthropic.com → API Keys → `ANTHROPIC_API_KEY`.
-Model `claude-haiku-5-5`. The deterministic grammar must work with this disabled.
+1. `GROQ_API_KEY`: [console.groq.com/keys](https://console.groq.com/keys) → Create API key.
+2. `NVIDIA_NIM_API_KEY` (optional failover): build.nvidia.com → API Keys.
+The emergency regex grammar in `lib/intent.ts` only runs if both keys are missing or all LLM calls fail.
 
 ### 2.10 Vercel
 
