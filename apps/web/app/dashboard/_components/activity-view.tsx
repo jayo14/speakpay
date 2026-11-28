@@ -1,6 +1,6 @@
 "use client";
 
-import type { AuditRunRow } from "@speakpay/shared";
+import { getStrings, type AuditRunRow } from "@speakpay/shared";
 import { useState } from "react";
 
 import { describeRun, formatSol, type Tone } from "@/lib/client/describe-run";
@@ -9,6 +9,7 @@ import s from "../dashboard.module.css";
 import { receiptFromRow, type Receipt } from "./receipt";
 import { ReceiptBody, ReceiptSheet } from "./receipt-sheet";
 import { ToneIcon } from "./status-chip";
+import { LANGUAGE_KEY, useLocalSetting } from "./use-local-setting";
 import { LogoTile } from "./welcome";
 
 function timeLabel(iso: string) {
@@ -78,6 +79,8 @@ export function ActivityView({
   query?: string;
   readOnly?: boolean;
 }) {
+  const [language] = useLocalSetting(LANGUAGE_KEY, "en");
+  const t = getStrings(language).activity;
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Receipt | null>(null);
@@ -102,14 +105,17 @@ export function ActivityView({
       <div className={s.stack} style={{ gap: 14, minWidth: 0 }}>
         <div className={s.row}>
           <div className={s.filters} role="group" aria-label="Show">
-            {FILTERS.map((f) => (
-              <button aria-pressed={filter === f.id} className={`${s.filter} ${filter === f.id ? s.filterOn : ""}`} key={f.id} onClick={() => setFilter(f.id)} type="button">
-                {f.label}
-              </button>
-            ))}
+            {FILTERS.map((f) => {
+              const label = f.id === "all" ? t.all : f.id === "paid" ? t.paid : f.id === "blocked" ? t.stopped : t.frozen;
+              return (
+                <button aria-pressed={filter === f.id} className={`${s.filter} ${filter === f.id ? s.filterOn : ""}`} key={f.id} onClick={() => setFilter(f.id)} type="button">
+                  {label}
+                </button>
+              );
+            })}
           </div>
           <span className={s.liveDot} style={{ color: live ? "var(--paid)" : "var(--text-muted)" }}>
-            {live ? "Live" : "Connecting…"}
+            {live ? t.live : "Connecting…"}
           </span>
         </div>
         {query ? <p className={`${s.muted} ${s.small}`}>Results for “{query}”</p> : null}

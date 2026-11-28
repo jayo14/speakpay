@@ -1,7 +1,7 @@
 "use client";
 
 import { useWallet } from "@solana/wallet-adapter-react";
-import type { AuditRunRow } from "@speakpay/shared";
+import { getStrings, type AuditRunRow } from "@speakpay/shared";
 import { Bell, ChevronDown, CircleHelp, Mic, Moon, ReceiptText, Search, Settings, Shield, Sun } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -18,7 +18,7 @@ import { SettingsDrawer } from "./settings-drawer";
 import { SpeakView } from "./speak-view";
 import { short } from "./status-chip";
 import { useAuditFeed } from "./use-audit-feed";
-import { AVATAR_KEY, LAST_SEEN_KEY, PROFILE_DONE_KEY, USERNAME_KEY, useLocalSetting } from "./use-local-setting";
+import { AVATAR_KEY, LANGUAGE_KEY, LAST_SEEN_KEY, PROFILE_DONE_KEY, USERNAME_KEY, useLocalSetting } from "./use-local-setting";
 import { useTheme } from "./use-theme";
 import { useVault } from "./use-vault";
 import { VaultView } from "./vault-view";
@@ -137,6 +137,8 @@ export function Dashboard({
   const [dir, setDir] = useState(1);
   const [drawer, setDrawer] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
+  const [language] = useLocalSetting(LANGUAGE_KEY, "en");
+  const str = getStrings(language);
   const [entry, setEntry] = useState<"welcome" | "language" | "connect">("welcome");
   const [query, setQuery] = useState("");
   const [bellReceipt, setBellReceipt] = useState<Receipt | null>(null);
@@ -255,7 +257,7 @@ export function Dashboard({
                   <Icon size={26} strokeWidth={2.4} />
                 </span>
                 {id === "activity" && activeTab !== "activity" && newest && feed.rows.length ? <NewDot newest={newest} /> : null}
-                <span className={s.railLabel}>{label}</span>
+                <span className={s.railLabel}>{id === "speak" ? str.tabs.speak : id === "activity" ? str.tabs.activity : str.tabs.vault}</span>
               </button>
             ))}
           </nav>

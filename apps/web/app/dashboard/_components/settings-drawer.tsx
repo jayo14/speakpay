@@ -1,7 +1,7 @@
 "use client";
 
 import { useWallet } from "@solana/wallet-adapter-react";
-import { explorerAddressUrl } from "@speakpay/shared";
+import { explorerAddressUrl, getStrings } from "@speakpay/shared";
 import { AudioLines, Languages, CircleHelp, ExternalLink, Info, LogOut, Moon, MonitorSmartphone, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -30,6 +30,7 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
   const [avatar, setAvatar] = useLocalSetting(AVATAR_KEY, "lavender");
   const [draft, setDraft] = useState(username);
   const [language, setLanguage] = useLocalSetting(LANGUAGE_KEY, "en");
+  const t = getStrings(language).settings;
   const theme = useTheme();
   const [liveWords, setLiveWords] = useLocalSetting(LIVE_WORDS_KEY, "1");
   const canLive = liveWordsSupported();
@@ -53,15 +54,15 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
         </div>
         <div>
           <h2 className={s.h1} style={{ fontSize: 26 }}>
-            {username ? `@${username}` : "Your profile"}
+            {username ? `@${username}` : t.yourProfile}
           </h2>
           {owner ? <p className={`${s.muted} ${s.mono}`}>{short(owner, 6)}</p> : null}
         </div>
 
         <section className={s.section}>
-          <span className={s.label}>Profile</span>
+          <span className={s.label}>{t.profile}</span>
           <label className={s.stack} style={{ gap: 6 }}>
-            <span>Username</span>
+            <span>{t.username}</span>
             <input
               aria-invalid={!draftOk}
               className={`${s.input} ${draftOk ? "" : s.inputError}`}
@@ -74,7 +75,7 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
             />
           </label>
           <div className={s.stack} style={{ gap: 8 }}>
-            <span>Avatar colour</span>
+            <span>{t.avatarColour}</span>
             <div className={s.chipRow} role="radiogroup">
               {AVATAR_COLORS.map((c) => (
                 <button
@@ -93,37 +94,37 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
         </section>
 
         <section className={s.section}>
-          <span className={s.label}>Voice</span>
+          <span className={s.label}>{t.voice}</span>
           <div className={s.plainRow} style={{ alignItems: "flex-start" }}>
             <AudioLines size={20} strokeWidth={1.75} />
             <div className={s.stack} style={{ gap: 4 }}>
-              <span>Show my words as I speak</span>
+              <span>{t.liveWords}</span>
               <span className={`${s.muted} ${s.small}`}>
                 {canLive
                   ? "Uses ElevenLabs real-time speech, the same service that hears your payments. The payment always uses the final transcript."
                   : "This browser can’t stream audio live. You’ll see your words once SpeakPay has heard you."}
               </span>
             </div>
-            <Switch disabled={!canLive} label="Show my words as I speak" on={canLive && liveWords === "1"} onChange={(v) => setLiveWords(v ? "1" : "0")} />
+            <Switch disabled={!canLive} label={t.liveWords} on={canLive && liveWords === "1"} onChange={(v) => setLiveWords(v ? "1" : "0")} />
           </div>
         </section>
 
         <section className={s.section}>
-          <span className={s.label}>Appearance</span>
+          <span className={s.label}>{t.appearance}</span>
           <div className={s.plainRow}>
             <MonitorSmartphone size={20} strokeWidth={1.75} />
-            <span>Match my device</span>
-            <Switch label="Match my device" on={theme.pref === "system"} onChange={(v) => theme.setPref(v ? "system" : theme.dark ? "dark" : "light")} />
+            <span>{t.matchDevice}</span>
+            <Switch label={t.matchDevice} on={theme.pref === "system"} onChange={(v) => theme.setPref(v ? "system" : theme.dark ? "dark" : "light")} />
           </div>
           <div className={s.plainRow}>
             <Moon size={20} strokeWidth={1.75} />
-            <span>Dark mode</span>
-            <Switch disabled={theme.pref === "system"} label="Dark mode" on={theme.dark} onChange={(v) => theme.setPref(v ? "dark" : "light")} />
+            <span>{t.darkMode}</span>
+            <Switch disabled={theme.pref === "system"} label={t.darkMode} on={theme.dark} onChange={(v) => theme.setPref(v ? "dark" : "light")} />
           </div>
           <div className={s.plainRow} style={{ alignItems: "flex-start" }}>
             <Languages size={20} strokeWidth={1.75} />
-            <div className={s.stack} style={{ gap: 10 }}>
-              <span>Language</span>
+            <div className={s.stack} style={{ gap: 10, flex: 1 }}>
+              <span>{t.language}</span>
               <LanguageChoices onChange={setLanguage} value={language || "en"} />
               <LanguageNote value={language} />
             </div>

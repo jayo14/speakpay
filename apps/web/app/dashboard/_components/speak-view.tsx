@@ -1,6 +1,6 @@
 "use client";
 
-import { lamportsToSol, type AuditFreezeResponse, type AuditRunRow, type VaultReadResponse, type VoiceCommandResponse } from "@speakpay/shared";
+import { getStrings, lamportsToSol, type AuditFreezeResponse, type AuditRunRow, type VaultReadResponse, type VoiceCommandResponse } from "@speakpay/shared";
 import { Check, ChevronRight, Mic, Send, ShieldX, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -15,7 +15,7 @@ import { playTts } from "./play-tts";
 import { receiptFromRow, receiptFromVoice, type Receipt } from "./receipt";
 import { ReceiptSheet } from "./receipt-sheet";
 import { TonePill, ToneIcon } from "./status-chip";
-import { LIVE_WORDS_KEY, useLocalSetting } from "./use-local-setting";
+import { LANGUAGE_KEY, LIVE_WORDS_KEY, useLocalSetting } from "./use-local-setting";
 import { useLiveWords } from "./use-live-words";
 import { useOwnerAction } from "./use-vault";
 
@@ -362,6 +362,8 @@ export function SpeakView({
   };
 
   const waiting = pending?.pending ?? null;
+  const [language] = useLocalSetting(LANGUAGE_KEY, "en");
+  const str = getStrings(language).speak;
   const phase = recording ? "listening" : busy ? "working" : waiting ? "approve" : flash ? "done" : "idle";
   const st = vaultState(data, now);
   const d = result ? describeRun({ ...result, kind: "voice" }) : null;
@@ -369,16 +371,16 @@ export function SpeakView({
 
   const status =
     phase === "listening"
-      ? "SpeakPay is listening…"
+      ? str.listening
       : phase === "working"
-        ? "Processing…"
+        ? str.checking
         : phase === "approve"
           ? "Verified · waiting for your approval"
           : phase === "done" && d
             ? d.detail
           : vault.is_frozen
-            ? "Your vault is frozen"
-            : `${st.label} · ${formatSol(data.vault_funds_lamports)} in your vault`;
+            ? str.frozen
+            : `${st.label} · ${formatSol(data.vault_funds_lamports)}`;
 
   let say: React.ReactNode;
   if (phase === "listening") {
@@ -407,7 +409,7 @@ export function SpeakView({
   }
 
   const stageHint =
-    phase === "listening" ? (tapMode ? "Tap send when you’re done, or ✕ to cancel" : "Let go when you’re done") : phase === "working" ? "Checking the page and your limits" : phase === "approve" ? "Nothing is sent until you approve" : "Tap or hold to speak";
+    phase === "listening" ? (tapMode ? "Tap send when you’re done, or ✕ to cancel" : str.letGo) : phase === "working" ? str.checkingSub : phase === "approve" ? "Nothing is sent until you approve" : str.holdToSpeak;
 
   return (
     <div className={`${s.speakGrid} ${s.wide}`}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { getStrings } from "@speakpay/shared";
 import { useId } from "react";
 
 import s from "../dashboard.module.css";
@@ -91,12 +92,13 @@ export function LanguageNote({ value }: { value: string }) {
 export function LanguageStep({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   const [lang, setLang] = useLocalSetting(LANGUAGE_KEY, "");
   const value = lang || "en";
+  const t = getStrings(value).onboarding;
   return (
     <div className={s.content}>
       <StepHead onBack={onBack} step={1} />
       <div>
-        <h1 className={s.h1}>Choose your language</h1>
-        <p className={s.lead}>You can change it any time in Settings.</p>
+        <h1 className={s.h1}>{t.chooseLanguage}</h1>
+        <p className={s.lead}>{t.languageSub}</p>
       </div>
       <LanguageChoices onChange={setLang} value={value} />
       <LanguageNote value={value} />
@@ -108,7 +110,7 @@ export function LanguageStep({ onBack, onDone }: { onBack: () => void; onDone: (
         }}
         type="button"
       >
-        Continue
+        {t.continueBtn}
       </button>
     </div>
   );
