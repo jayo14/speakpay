@@ -1,7 +1,7 @@
 import { PropsWithChildren, ReactNode, useEffect } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleProp, Text, TextProps, TextStyle, View, ViewStyle } from 'react-native'
+import { ActivityIndicator, Platform, Pressable, ScrollView, StatusBar, StyleProp, Text, TextProps, TextStyle, View, ViewStyle } from 'react-native'
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fonts, motion, radius } from '@/constants/theme'
 import { usePalette } from '@/features/prefs/prefs-provider'
 
@@ -28,13 +28,16 @@ export function Txt({ variant = 'body', color, style, ...rest }: TextProps & { v
 /** Screen container: safe area, scroll, and a gentle ease-in on mount. */
 export function Screen({ children, scroll = true, header, footer }: PropsWithChildren<{ scroll?: boolean; header?: ReactNode; footer?: ReactNode }>) {
   const p = usePalette()
+  const insets = useSafeAreaInsets()
+  // Some Android phones (e.g. Redmi) report a 0 top inset on the first screen; fall back to the real status bar height.
+  const top = insets.top || (Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) : 0)
   const body = (
-    <Animated.View entering={FadeInDown.duration(motion.med).easing(ease)} style={{ gap: 16, paddingBottom: footer ? 120 : 40 }}>
+    <Animated.View entering={FadeInDown.duration(motion.med).easing(ease)} style={[{ gap: 16, paddingBottom: footer ? 120 : 40 }, scroll ? null : { flex: 1, paddingBottom: Math.max(insets.bottom, 16) }]}>
       {children}
     </Animated.View>
   )
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: p.bg, flex: 1 }}>
+    <View style={{ backgroundColor: p.bg, flex: 1, paddingLeft: insets.left, paddingRight: insets.right, paddingTop: top }}>
       {header}
       {scroll ? (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8 }} keyboardShouldPersistTaps="handled">
@@ -44,7 +47,7 @@ export function Screen({ children, scroll = true, header, footer }: PropsWithChi
         <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 8 }}>{body}</View>
       )}
       {footer}
-    </SafeAreaView>
+    </View>
   )
 }
 
