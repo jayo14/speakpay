@@ -22,11 +22,12 @@ export class ElevenLabsError extends Error {
 }
 
 /** POST /v1/speech-to-text (multipart). Returns the exact transcript text. */
-export async function transcribe(audio: Blob, filename: string): Promise<string> {
+/** `languageCode`: ISO 639 code for the user's language (packages/shared i18n `sttCode`). */
+export async function transcribe(audio: Blob, filename: string, languageCode = "en"): Promise<string> {
   const form = new FormData();
   form.append("file", audio, filename);
   form.append("model_id", requireEnv("ELEVENLABS_STT_MODEL_ID")); // default scribe_v3
-  form.append("language_code", "en");
+  form.append("language_code", languageCode);
   for (const term of STT_KEYTERMS) form.append("keyterms", term);
 
   let res: Response;

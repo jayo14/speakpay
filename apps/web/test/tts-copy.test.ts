@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { copy } from "../lib/tts-copy";
+import { copy, copyFor } from "../lib/tts-copy";
 
 describe("tts copy (PRD §5.2)", () => {
   it("keeps every verdict at 30 words or fewer", () => {
@@ -29,5 +29,17 @@ describe("tts copy (PRD §5.2)", () => {
 
   it("formats lamports as SOL", () => {
     expect(copy.passed("V", "P", 20_000_000)).toContain("0.02 SOL");
+  });
+
+  it("speaks Spanish and French, and English for languages the voice can't speak yet", () => {
+    expect(copyFor("es").cancelled()).toBe("Cancelado. No se envió nada.");
+    expect(copyFor("fr").frozen()).toContain("Coffre gelé");
+    expect(copyFor("yo")).toBe(copy);
+    expect(copyFor(undefined)).toBe(copy);
+    for (const lang of ["es", "fr"]) {
+      const c = copyFor(lang);
+      const lines = [c.passed("Dev3pack Cloud", "Starter Plan", 20_000_000), c.injection(), c.unknownIntent(), c.onchainRejected("ExceedsMaxPerTx"), c.frozenOffchain(), c.missingField()];
+      for (const s of lines) expect(s.split(/\s+/).length, s).toBeLessThanOrEqual(30);
+    }
   });
 });

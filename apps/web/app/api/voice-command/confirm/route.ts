@@ -5,7 +5,7 @@ import { errorResponse, HttpError, parseJson } from "@/lib/http";
 import { claimPending } from "@/lib/pending";
 import { pendingDecision } from "@/lib/pending-decision";
 import { sendGuardedTransfer } from "@/lib/transfer";
-import { copy } from "@/lib/tts-copy";
+import { copyFor } from "@/lib/tts-copy";
 import { readVaultByPda } from "@/lib/vault";
 import { finishRun } from "@/lib/voice-run";
 
@@ -17,7 +17,8 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   const t0 = Date.now();
   try {
-    const { pending_id, owner_pubkey, client } = await parseJson(req, pendingDecision);
+    const { pending_id, owner_pubkey, client, language } = await parseJson(req, pendingDecision);
+    const copy = copyFor(language);
     const p = await claimPending(pending_id, owner_pubkey, "confirmed");
     const live = await readVaultByPda(new PublicKey(p.vault_pda));
     if (live.vault.owner !== owner_pubkey) throw new HttpError(403, "NOT_VAULT_OWNER", "owner_pubkey does not own this vault");

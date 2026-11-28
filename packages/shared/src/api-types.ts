@@ -51,7 +51,7 @@ export interface PendingPayment {
 }
 
 /**
- * POST /api/voice-command (multipart: audio, vault_pda, owner_pubkey, client).
+ * POST /api/voice-command (multipart: audio, vault_pda, owner_pubkey, client, language?).
  * A payment that passes every check comes back as AWAITING_APPROVAL with `pending`; the owner then calls
  * /api/voice-command/confirm (pays) or /api/voice-command/cancel. Confirm and cancel return this shape too.
  */
@@ -80,6 +80,7 @@ export interface PendingDecisionRequest {
   pending_id: string;
   owner_pubkey: string;
   client: ClientKind;
+  language?: string; // LanguageCode for the spoken reply
 }
 
 /** POST /api/simulate-rogue */

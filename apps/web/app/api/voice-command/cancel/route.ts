@@ -1,7 +1,7 @@
 import { errorResponse, parseJson } from "@/lib/http";
 import { claimPending } from "@/lib/pending";
 import { pendingDecision } from "@/lib/pending-decision";
-import { copy } from "@/lib/tts-copy";
+import { copyFor } from "@/lib/tts-copy";
 import { finishRun } from "@/lib/voice-run";
 
 export const runtime = "nodejs";
@@ -10,7 +10,8 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const t0 = Date.now();
   try {
-    const { pending_id, owner_pubkey, client } = await parseJson(req, pendingDecision);
+    const { pending_id, owner_pubkey, client, language } = await parseJson(req, pendingDecision);
+    const copy = copyFor(language);
     const p = await claimPending(pending_id, owner_pubkey, "cancelled");
     return finishRun(
       {

@@ -1,5 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
-import { solToLamports, type ClientKind, type ScrapedPayment, type Timings } from "@speakpay/shared";
+import { languageInfo, solToLamports, type ClientKind, type ScrapedPayment, type Timings } from "@speakpay/shared";
 import { evidenceHashHex } from "@speakpay/shared/evidence";
 
 import { ElevenLabsError, transcribe } from "@/lib/elevenlabs";
@@ -9,7 +9,7 @@ import { HttpError, errorResponse } from "@/lib/http";
 import { resolveIntent } from "@/lib/intent-llm";
 import { client as clientSchema, pubkey } from "@/lib/schemas";
 import { createPending } from "@/lib/pending";
-import { copy } from "@/lib/tts-copy";
+import { copyFor } from "@/lib/tts-copy";
 import { readVaultByPda } from "@/lib/vault";
 import { awaitingApproval, finishRun, type RunOutcome } from "@/lib/voice-run";
 
@@ -34,6 +34,9 @@ export async function POST(req: Request) {
     const vaultPda = new PublicKey(pubkey.parse(form.get("vault_pda")));
     const ownerPubkey = pubkey.parse(form.get("owner_pubkey"));
     const client: ClientKind = clientSchema.parse(form.get("client"));
+    // The user's language: ElevenLabs listens in it; replies are spoken in it where the voice supports it.
+    const language = languageInfo(form.get("language")?.toString());
+    const copy = copyFor(language.code);
     const appUrl = requireEnv("NEXT_PUBLIC_APP_URL");
 
     const live = await readVaultByPda(vaultPda);
@@ -48,7 +51,7 @@ export async function POST(req: Request) {
     const tStt = Date.now();
     try {
       const name = audio instanceof File && audio.name ? audio.name : "command.m4a";
-      transcript = await transcribe(audio, name);
+      transcript = await transcribe(audio, name, language.sttCode);
     } catch (e) {
       timings.stt = Date.now() - tStt;
       const code = e instanceof ElevenLabsError ? e.code : "STT_FAILED";
