@@ -10,7 +10,7 @@ skip-lint = false
 policy_vault = "BdaaSSmvhANBA14KdYadNvgnYLUnZwPFBSVmzbTV1orf"
 
 [programs.localnet]
-policy_vault = "2ZgTwPCnLhXTwTNW8AZKoxuh6zy1NKgCTr3ekbch8YfU"
+policy_vault = "BdaaSSmvhANBA14KdYadNvgnYLUnZwPFBSVmzbTV1orf"
 
 [provider]
 cluster = "devnet"

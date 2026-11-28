@@ -127,8 +127,8 @@ const rows = [
     [
       ref("supabase/migrations/001_init.sql", /create table public\.audit_runs/, { label: "audit_runs" }),
       ref("supabase/migrations/001_init.sql", /supabase_realtime add table public\.audit_runs/, { label: "Realtime" }),
-      ref(`${M}/features/feed/use-audit-feed.ts`, /'postgres_changes'/, { label: "mobile subscription" }),
-      ref(`${W}/app/dashboard/_components/audit-feed.tsx`, /"postgres_changes"/, { label: "web subscription" }),
+      ref(`${M}/features/activity/use-audit-feed.ts`, /'postgres_changes'/, { label: "mobile subscription" }),
+      ref(`${W}/app/dashboard/_components/use-audit-feed.ts`, /"postgres_changes"/, { label: "web subscription" }),
       ref(`${W}/lib/audit.ts`, /export async function insertAuditRun/, { block: true, label: "server insert" }),
     ].join("<br>"),
     link("app_url", "live dashboard"),
