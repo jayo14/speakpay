@@ -53,6 +53,13 @@ export function describeRun(run: RunLike): RunDescription {
 
   switch (run.status) {
     case "PASSED":
+      if (run.error_code === "CHECK_ONLY") {
+        return {
+          title: `Checked ${merchant ?? "page"}`,
+          detail: "Live price verified · no payment sent",
+          tone: "paid",
+        };
+      }
       return {
         title: `${prefix}Paid ${merchant ?? "merchant"}${amount ? ` ${amount}` : ""}`,
         detail: test ? "Inside your limits, so Solana allowed it" : "Verified page · paid inside your limits",

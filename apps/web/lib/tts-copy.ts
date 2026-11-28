@@ -30,6 +30,15 @@ export const copy = {
   badWallet: () => "The page lists an invalid Solana wallet, so I didn't pay.",
   frozenOffchain: () => "Your vault is frozen, so I didn't try to pay. Unfreeze it on the Vault tab first.",
   unknownIntent: () => "I didn't understand that. Try: check the Dev3pack page and pay if it's under 0.05 SOL.",
+  unsupportedIntent: () => "I can help check merchant prices, make guarded SOL payments, or freeze your vault. Nothing was sent.",
+  searchNotFound: () => "I couldn't find a live page matching that vendor. No funds moved.",
+  checkOnlySummary: (vendor: string, item: string, amount: number | null, currency: string | null) => {
+    const what = [vendor, item].filter(Boolean).join(": ") || "that page";
+    const price = amount !== null ? `${amount}${currency ? ` ${currency}` : ""}` : "no price listed";
+    return `I found ${what}. ${price}. No payment was sent.`;
+  },
+  unsupportedCurrency: (currency: string | null) =>
+    `That item is priced in ${currency ?? "another currency"}, not SOL, so I didn't send any payment.`,
   emptyTranscript: () => "I didn't catch that. Hold the button and speak again.",
   freezeRequested: () => "Freezing your vault. Approve the request in your wallet.",
   frozen: () => "Vault frozen. Your agent can no longer spend.",
