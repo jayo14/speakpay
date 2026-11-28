@@ -83,6 +83,9 @@ change mid-demo, and planting prompt injections on someone else's site would be 
 SpeakPay is mocked. Every transaction settles on Devnet, every scrape and voice turn hits the live API,
 and every receipt is a real Supabase row.
 
+For external-vendor discovery (`SEARCH_AND_PAY` / direct URL), SpeakPay can also scrape external public
+pages such as the [Studio Kora demo invoice gist](https://gist.github.com/jayo14/29e40fb05e7a42b79907a37681c64796).
+
 ## Run it
 
 Setup and every environment variable: [`ENVIRONMENT.md`](./ENVIRONMENT.md). Commands: [`AGENTS.md` §4](./AGENTS.md).
