@@ -1,22 +1,15 @@
 import "server-only";
 
+import { LIVE_STT_MAX_SESSION_SECS, STT_KEYTERMS } from "@speakpay/shared";
+
 import { requireEnv } from "./env";
 
-// ElevenLabs REST only (PRD §5.1/§5.2, AGENTS.md §5.3). No WebRTC, no websockets.
+// ElevenLabs REST for payments and TTS (PRD §5.1/§5.2, AGENTS.md §5.3). The only realtime use is the
+// live-words preview: the server mints a single-use token and the client opens the WebSocket itself.
 
 const BASE = "https://api.elevenlabs.io/v1";
 
-export const STT_KEYTERMS = [
-  "Solana",
-  "Devnet",
-  "SOL",
-  "freeze",
-  "vault",
-  "SpeakPay",
-  "Dev3pack",
-  "Starter Plan",
-  "Shady Deals",
-] as const;
+export { STT_KEYTERMS };
 
 export class ElevenLabsError extends Error {
   constructor(
@@ -82,4 +75,30 @@ export async function speak(text: string): Promise<string | null> {
     console.error("ElevenLabs TTS failed:", e instanceof Error ? e.message : e);
     return null;
   }
+}
+
+/**
+ * POST /v1/single-use-token/realtime_scribe. A token that opens one realtime STT session (live words
+ * preview). Expires after 15 minutes if unused; the session itself closes after LIVE_STT_MAX_SESSION_SECS.
+ */
+export async function createLiveSttToken(): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/single-use-token/realtime_scribe`, {
+      method: "POST",
+      headers: { "xi-api-key": requireEnv("ELEVENLABS_API_KEY"), "Content-Type": "application/json" },
+      body: JSON.stringify({ max_session_duration_seconds: LIVE_STT_MAX_SESSION_SECS }),
+      signal: AbortSignal.timeout(8_000),
+    });
+  } catch (e) {
+    const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    throw new ElevenLabsError(timedOut ? "STT_TOKEN_TIMEOUT" : "STT_TOKEN_NETWORK", "Live STT token request failed");
+  }
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => "")).slice(0, 300);
+    throw new ElevenLabsError(`STT_TOKEN_${res.status}`, `ElevenLabs single-use token ${res.status}: ${detail}`);
+  }
+  const body = (await res.json()) as { token?: unknown };
+  if (typeof body.token !== "string" || !body.token) throw new ElevenLabsError("STT_TOKEN_EMPTY", "ElevenLabs returned no token");
+  return body.token;
 }
