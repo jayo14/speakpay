@@ -161,6 +161,17 @@ export interface TtsResponse {
   tts_audio_base64: string | null;
 }
 
+/** POST /api/stt-token — a single-use ElevenLabs realtime token for the live words preview. */
+export interface SttTokenRequest {
+  vault_pda: string;
+  owner_pubkey: string;
+}
+export interface SttTokenResponse {
+  token: string;
+  model_id: string;
+  max_session_secs: number;
+}
+
 /** GET /api/audit/verify/[id] */
 export interface AuditVerifyResponse {
   match: boolean;

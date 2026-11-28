@@ -1,13 +1,14 @@
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { Fingerprint, Wallet } from 'lucide-react-native'
+import { ChevronLeft, Fingerprint, Wallet } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
-import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
-import { Avatar, LogoMark, SetupDots } from '@/components/brand'
+import Animated, { FadeIn } from 'react-native-reanimated'
+import { Avatar, LogoTile, SetupDots } from '@/components/brand'
+import { WelcomeArt } from '@/components/welcome-art'
 import { Button, ErrorText, Row, Screen, Txt } from '@/components/ui'
 import { AVATAR_COLORS, fonts, radius } from '@/constants/theme'
 import { biometricsAvailable, biometricUnlock } from '@/features/lock/biometrics'
-import { savePin } from '@/features/lock/pin'
+import { clearPin, savePin } from '@/features/lock/pin'
 import { PinPad } from '@/features/lock/pin-pad'
 import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 import { formatError } from '@/utils/format-error'
@@ -16,12 +17,26 @@ import { formatError } from '@/utils/format-error'
 export const SETUP_TOTAL = 6
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/
 
-function StepHeader({ step, onSkip }: { step: number; onSkip?: () => void }) {
+/** Back (to fix a mistake) · progress dots · optional Skip. */
+export function StepHeader({ step, onBack, onSkip }: { step: number; onBack?: () => void; onSkip?: () => void }) {
+  const p = usePalette()
   return (
-    <Row style={{ minHeight: 32 }}>
-      <View style={{ width: 48 }} />
+    <Row style={{ minHeight: 44 }}>
+      <View style={{ width: 56 }}>
+        {onBack ? (
+          <Pressable
+            accessibilityLabel="Back"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={onBack}
+            style={({ pressed }) => ({ alignItems: 'center', backgroundColor: p.surface2, borderRadius: 22, height: 44, justifyContent: 'center', transform: [{ scale: pressed ? 0.9 : 1 }], width: 44 })}
+          >
+            <ChevronLeft color={p.text} size={22} strokeWidth={2.25} />
+          </Pressable>
+        ) : null}
+      </View>
       <SetupDots step={step} total={SETUP_TOTAL} />
-      <View style={{ alignItems: 'flex-end', width: 48 }}>
+      <View style={{ alignItems: 'flex-end', width: 56 }}>
         {onSkip ? (
           <Pressable accessibilityRole="button" hitSlop={12} onPress={onSkip}>
             <Txt style={{ fontFamily: fonts.semibold }}>Skip</Txt>
@@ -35,30 +50,39 @@ function StepHeader({ step, onSkip }: { step: number; onSkip?: () => void }) {
 export function WelcomeStep() {
   const p = usePalette()
   const { set } = usePrefs()
-  const breathe = useSharedValue(1)
-  useEffect(() => {
-    breathe.set(withRepeat(withTiming(1.06, { duration: 1600, easing: Easing.inOut(Easing.quad) }), -1, true))
-  }, [breathe])
-  const ring = useAnimatedStyle(() => ({ transform: [{ scale: breathe.value }] }))
-
   return (
     <Screen scroll={false}>
-      <View style={{ alignItems: 'center', gap: 28, justifyContent: 'center', minHeight: 560 }}>
-        <Animated.View style={[{ alignItems: 'center', backgroundColor: p.primarySoft, borderRadius: 72, height: 144, justifyContent: 'center', width: 144 }, ring]}>
-          <LogoMark size={84} />
-        </Animated.View>
+      <Row>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <LogoTile size={36} />
+          <Txt style={{ fontFamily: fonts.bold, fontSize: 18 }}>SpeakPay</Txt>
+        </View>
+        <View style={{ backgroundColor: p.surface, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 }}>
+          <Txt style={{ fontFamily: fonts.semibold }} variant="small">
+            Devnet
+          </Txt>
+        </View>
+      </Row>
+      <View style={{ flex: 1, gap: 28, justifyContent: 'center', minHeight: 520 }}>
+        <WelcomeArt />
         <View style={{ alignItems: 'center', gap: 10 }}>
-          <Txt style={{ fontSize: 36, lineHeight: 42, textAlign: 'center' }} variant="h1">
+          <Txt style={{ fontSize: 40, letterSpacing: -1, lineHeight: 44, textAlign: 'center' }} variant="h1">
             Speak to pay.
           </Txt>
-          <Txt style={{ maxWidth: 300, textAlign: 'center' }} variant="muted">
+          <Txt style={{ maxWidth: 320, textAlign: 'center' }} variant="muted">
             Pay by voice, inside spending limits no AI can break.
           </Txt>
         </View>
       </View>
-      <Button onPress={() => set({ welcomed: true })} title="Get started" />
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => set({ welcomed: true })}
+        style={({ pressed }) => ({ alignItems: 'center', backgroundColor: p.text, borderRadius: 28, justifyContent: 'center', minHeight: 56, transform: [{ scale: pressed ? 0.96 : 1 }] })}
+      >
+        <Txt style={{ color: p.bg, fontFamily: fonts.bold, fontSize: 16 }}>Get started</Txt>
+      </Pressable>
       <Txt style={{ textAlign: 'center' }} variant="small">
-        Solana Devnet · no real funds
+        No sign-up. Your wallet is your account.
       </Txt>
     </Screen>
   )
@@ -67,13 +91,13 @@ export function WelcomeStep() {
 export function ProfileStep() {
   const p = usePalette()
   const { prefs, set } = usePrefs()
-  const [name, setName] = useState('')
+  const [name, setName] = useState(prefs.username)
   const [avatar, setAvatar] = useState(prefs.avatar)
   const ok = USERNAME_RE.test(name)
 
   return (
     <Screen>
-      <StepHeader onSkip={() => set({ avatar, profileDone: true })} step={1} />
+      <StepHeader onBack={() => set({ welcomed: false })} onSkip={() => set({ avatar, profileDone: true })} step={1} />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">Choose a username</Txt>
         <Txt variant="muted">It&apos;s how SpeakPay greets you. No real name or email needed.</Txt>
@@ -135,7 +159,14 @@ export function CreatePinStep({ onCreated }: { onCreated: () => void }) {
 
   return (
     <Screen>
-      <StepHeader step={2} />
+      <StepHeader
+        onBack={() => {
+          setError(null)
+          if (first) setFirst(null)
+          else set({ profileDone: false })
+        }}
+        step={2}
+      />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">{first ? 'Confirm your PIN' : 'Create a 6-digit PIN'}</Txt>
         <Txt variant="muted">{first ? 'Enter it once more.' : 'You’ll use it to open SpeakPay on this phone.'}</Txt>
@@ -188,7 +219,11 @@ export function BiometricStep() {
 
   return (
     <Screen>
-      <StepHeader onSkip={() => set({ biometric: false, biometricAsked: true })} step={3} />
+      <StepHeader
+        onBack={() => void clearPin().then(() => set({ pinDone: false }))}
+        onSkip={() => set({ biometric: false, biometricAsked: true })}
+        step={3}
+      />
       <View style={{ alignItems: 'center', gap: 24, paddingVertical: 40 }}>
         <View style={{ alignItems: 'center', backgroundColor: p.primarySoft, borderRadius: 64, height: 128, justifyContent: 'center', width: 128 }}>
           <Fingerprint color={p.primary} size={64} strokeWidth={1.5} />
@@ -216,13 +251,22 @@ export function BiometricStep() {
 
 export function ConnectStep() {
   const p = usePalette()
+  const { set } = usePrefs()
   const { connect } = useMobileWallet()
+  const [canBio, setCanBio] = useState(false)
+  useEffect(() => {
+    void biometricsAvailable().then(setCanBio)
+  }, [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   return (
     <Screen>
-      <StepHeader step={4} />
+      <StepHeader
+        // Back to the fingerprint step, or to the PIN if this phone has no fingerprint sensor.
+        onBack={() => (canBio ? set({ biometricAsked: false }) : void clearPin().then(() => set({ pinDone: false, biometricAsked: false })))}
+        step={4}
+      />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">Connect your wallet</Txt>
         <Txt variant="muted">Your wallet is your account. You approve every change to your vault in it.</Txt>

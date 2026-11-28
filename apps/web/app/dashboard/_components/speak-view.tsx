@@ -1,31 +1,31 @@
 "use client";
 
-import { lamportsToSol, type AuditFreezeResponse, type VaultReadResponse, type VoiceCommandResponse } from "@speakpay/shared";
-import { Check, Mic, Shield, ShieldX } from "lucide-react";
+import { lamportsToSol, type AuditFreezeResponse, type AuditRunRow, type VaultReadResponse, type VoiceCommandResponse } from "@speakpay/shared";
+import { Check, ChevronRight, Mic, Send, ShieldX, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiPost, apiPostForm, errorText } from "@/lib/client/api";
 import { describeRun, formatSol, type Tone } from "@/lib/client/describe-run";
 
 import s from "../dashboard.module.css";
+import { ActivityRow } from "./activity-view";
 import { IceCube } from "./ice-cube";
 import { playTts } from "./play-tts";
-import { receiptFromVoice, type Receipt } from "./receipt";
+import { receiptFromRow, receiptFromVoice, type Receipt } from "./receipt";
 import { ReceiptSheet } from "./receipt-sheet";
 import { TonePill, ToneIcon } from "./status-chip";
+import { LIVE_WORDS_KEY, useLocalSetting } from "./use-local-setting";
+import { useLiveWords } from "./use-live-words";
 import { useOwnerAction } from "./use-vault";
 
 const MIN_MS = 700;
 const MAX_MS = 15_000;
-const RESULT_FLASH_MS = 2600;
+const HOLD_MS = 350; // pressed longer than this = hold-to-talk (release sends); shorter = tap mode
+const RESULT_FLASH_MS = 3200;
 
-type OrbState = "idle" | "listening" | "working" | Exclude<Tone, "neutral">;
+type Result = Exclude<Tone, "neutral">;
 
-const TRY = [
-  "“Check the Dev3pack merchant page — if the Starter Plan is under 0.05 SOL, pay them.”",
-  "“Check the Shady Deals merchant page and pay for the discount plan.”",
-  "“Freeze my vault.”",
-];
+const TRY = ["“Pay Dev3pack for the Starter Plan if it’s under 0.05 SOL”", "“Check the Shady Deals page and pay for the discount plan”", "“Freeze my vault”"];
 
 function pickMime(): string {
   for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]) {
@@ -33,6 +33,14 @@ function pickMime(): string {
   }
   return "";
 }
+
+const vibrate = (p: number | number[]) => {
+  try {
+    navigator.vibrate?.(p);
+  } catch {
+    // not supported
+  }
+};
 
 function useNow() {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
@@ -43,106 +51,96 @@ function useNow() {
   return now;
 }
 
-function StatusStrip({ data }: { data: VaultReadResponse }) {
-  const now = useNow();
+function vaultState(data: VaultReadResponse, now: number): { tone: Tone; label: string } {
+  const v = data.vault!;
+  const cooldownLeft = v.last_tx_ts === 0 ? 0 : Math.max(0, v.last_tx_ts + v.cooldown_secs - now);
+  if (v.is_frozen) return { tone: "frozen", label: "Frozen" };
+  if (data.vault_funds_lamports === 0) return { tone: "blocked", label: "No funds" };
+  if (cooldownLeft > 0) return { tone: "neutral", label: `Wait ${cooldownLeft}s` };
+  return { tone: "paid", label: "Ready" };
+}
+
+function BalanceCard({ data, now }: { data: VaultReadResponse; now: number }) {
   const v = data.vault!;
   const spent = now - v.window_start_ts < 86_400 ? v.daily_spent_lamports : 0;
-  const cooldownLeft = v.last_tx_ts === 0 ? 0 : Math.max(0, v.last_tx_ts + v.cooldown_secs - now);
-  const state: { tone: Tone; label: string } = v.is_frozen
-    ? { tone: "frozen", label: "Frozen" }
-    : data.vault_funds_lamports === 0
-      ? { tone: "blocked", label: "No funds" }
-      : cooldownLeft > 0
-        ? { tone: "neutral", label: `Wait ${cooldownLeft}s` }
-        : { tone: "paid", label: "Ready" };
-
+  const st = vaultState(data, now);
   return (
-    <div className={`${s.card} ${s.strip}`}>
-      <div className={s.stripBal}>
-        <span className={s.label}>Balance</span>
-        <div className={s.num} style={{ fontSize: 22, fontWeight: 700 }}>
-          {formatSol(data.vault_funds_lamports)}
+    <div className={s.card}>
+      <div className={s.balRow}>
+        <div>
+          <span className={s.label}>Balance</span>
+          <div className={s.bigNum} style={{ fontSize: 34 }}>
+            {formatSol(data.vault_funds_lamports)}
+          </div>
         </div>
+        <TonePill tone={st.tone}>
+          {st.tone === "paid" ? <Check size={14} strokeWidth={2.75} /> : null}
+          {st.label}
+        </TonePill>
       </div>
-      <div className={`${s.stack} ${s.stripSpent}`} style={{ gap: 6 }}>
-        <div className={s.row} style={{ flexWrap: "nowrap" }}>
-          <span className={s.label}>Spent today</span>
-          <span className={`${s.label} ${s.num}`} style={{ whiteSpace: "nowrap" }}>
-            {lamportsToSol(spent)} / {formatSol(v.daily_cap_lamports)}
-          </span>
-        </div>
-        <div className={s.bar}>
-          <div className={s.fill} style={{ width: `${Math.min(100, (spent / v.daily_cap_lamports) * 100)}%` }} />
-        </div>
+      <div className={s.row} style={{ flexWrap: "nowrap" }}>
+        <span className={s.label}>Spent today</span>
+        <span className={`${s.label} ${s.num}`} style={{ whiteSpace: "nowrap" }}>
+          {lamportsToSol(spent)} / {formatSol(v.daily_cap_lamports)}
+        </span>
       </div>
-      <span className={s.stripPill}>
-        <TonePill tone={state.tone}>{state.label}</TonePill>
-      </span>
+      <div className={s.bar}>
+        <div className={s.fill} style={{ width: `${Math.min(100, (spent / v.daily_cap_lamports) * 100)}%` }} />
+      </div>
     </div>
   );
 }
 
-function OrbIcon({ state }: { state: OrbState }) {
-  const p = { size: 64, strokeWidth: 1.5 } as const;
-  const icon =
-    state === "working" ? (
-      <Shield {...p} />
-    ) : state === "paid" ? (
-      <Check size={80} strokeWidth={3} />
-    ) : state === "blocked" ? (
-      <ShieldX size={72} strokeWidth={2.25} />
-    ) : state === "frozen" ? (
-      <IceCube size={84} strokeWidth={2.5} />
-    ) : (
-      <Mic {...p} />
-    );
-  // Keyed so each state change replays the morph-in animation.
-  return (
-    <span className={s.orbIcon} key={state}>
-      {icon}
-    </span>
-  );
+function ResultGlyph({ tone }: { tone: Result }) {
+  if (tone === "paid") return <Check size={50} strokeWidth={3} />;
+  if (tone === "blocked") return <ShieldX size={48} strokeWidth={2.5} />;
+  return <IceCube size={54} strokeWidth={2.75} />;
 }
 
-const CAPTION: Record<OrbState, [string, string]> = {
-  idle: ["Hold to speak", "Hold the button (or Space), speak, then let go"],
-  listening: ["Listening…", "Let go when you're done"],
-  working: ["Checking…", "Transcribing, verifying the page and your limits"],
-  paid: ["Paid", "Inside your limits · receipt saved"],
-  blocked: ["Stopped", "Nothing was sent"],
-  frozen: ["Frozen", "Your agent can no longer spend"],
-};
+const TONE_COLOR: Record<Result, string> = { paid: "var(--paid)", blocked: "var(--blocked)", frozen: "var(--frozen)" };
 
-// Speak (home). Same /api/voice-command as the Android app.
+// Speak (home). Tap or hold the mic; your words show in light grey while you talk, then SpeakPay processes them.
+// Same /api/voice-command as the Android app.
 export function SpeakView({
   data,
   owner,
-  username,
+  recent,
   onRun,
   onGoToVault,
+  onViewAll,
 }: {
   data: VaultReadResponse;
   owner: string;
-  username: string;
+  recent: AuditRunRow[];
   onRun: () => void;
   onGoToVault: () => void;
+  onViewAll: () => void;
 }) {
   const vault = data.vault!;
+  const now = useNow();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const startedAt = useRef(0);
+  const pressedAt = useRef(0);
+  const cancelled = useRef(false);
+  const stopAsap = useRef(false);
   const maxTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const meter = useRef<{ ctx: AudioContext; raf: number } | null>(null);
   const [recording, setRecording] = useState(false);
+  const [tapMode, setTapMode] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [flash, setFlash] = useState<Exclude<Tone, "neutral"> | null>(null);
+  const [flash, setFlash] = useState<Result | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [result, setResult] = useState<VoiceCommandResponse | null>(null);
   const [resultAt, setResultAt] = useState<string>("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [frozenNote, setFrozenNote] = useState<string | null>(null);
   const [freezeError, setFreezeError] = useState<string | null>(null);
+  const [liveWordsOn] = useLocalSetting(LIVE_WORDS_KEY, "1");
+  const { words: liveWords, start: liveStart, stop: liveStop, clear: liveClear } = useLiveWords(vault.vault_pda, owner);
   const freeze = useOwnerAction(onRun);
 
   const stopMeter = useCallback(() => {
@@ -153,7 +151,20 @@ export function SpeakView({
     stageRef.current?.style.setProperty("--level", "0");
   }, []);
 
-  useEffect(() => stopMeter, [stopMeter]);
+  useEffect(
+    () => () => {
+      stopMeter();
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+    },
+    [stopMeter],
+  );
+
+  const showResult = useCallback((tone: Result) => {
+    setFlash(tone);
+    vibrate(tone === "paid" ? [12, 40, 24] : [30, 60, 30]);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), RESULT_FLASH_MS);
+  }, []);
 
   // T4: owner signs toggle_freeze(true) in the wallet, then the server verifies it on-chain and logs FROZEN.
   const approveFreeze = useCallback(
@@ -169,13 +180,13 @@ export function SpeakView({
           ...(parentRunId ? { parent_run_id: parentRunId } : {}),
         });
         setFrozenNote(r.speech_text);
-        setFlash("frozen");
+        showResult("frozen");
         playTts(r.tts_audio_base64);
       } catch (e) {
         setFreezeError(errorText(e));
       }
     },
-    [freeze, vault.vault_pda],
+    [freeze, vault.vault_pda, showResult],
   );
 
   const upload = useCallback(
@@ -193,8 +204,7 @@ export function SpeakView({
         setResultAt(new Date().toISOString());
         setFrozenNote(null);
         const tone = describeRun({ ...r, kind: "voice" }).tone;
-        setFlash(tone === "neutral" ? null : tone);
-        setTimeout(() => setFlash(null), RESULT_FLASH_MS);
+        if (tone !== "neutral") showResult(tone);
         playTts(r.tts_audio_base64);
         // Voice kill switch: open the wallet straight away (PRD §2).
         if (r.next_action === "sign_freeze") void approveFreeze(r.run_id);
@@ -202,21 +212,31 @@ export function SpeakView({
         setHint(errorText(e));
       } finally {
         setBusy(false);
+        liveClear();
         onRun();
       }
     },
-    [vault.vault_pda, owner, onRun, approveFreeze],
+    [vault.vault_pda, owner, onRun, approveFreeze, showResult, liveClear],
   );
 
-  const stop = useCallback(() => {
-    if (maxTimer.current) clearTimeout(maxTimer.current);
-    if (rec.current?.state === "recording") rec.current.stop();
-  }, []);
+  const stop = useCallback(
+    (cancel = false) => {
+      cancelled.current = cancel;
+      if (maxTimer.current) clearTimeout(maxTimer.current);
+      liveStop();
+      if (rec.current?.state === "recording") rec.current.stop();
+      else stopAsap.current = true; // still asking for the mic: stop as soon as it starts
+    },
+    [liveStop],
+  );
 
   const start = useCallback(async () => {
     if (busy || recording) return;
     setHint(null);
     setFlash(null);
+    setTapMode(false);
+    cancelled.current = false;
+    stopAsap.current = false;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -224,7 +244,7 @@ export function SpeakView({
       setHint("Allow microphone access to speak to pay.");
       return;
     }
-    // Live voice level → CSS --level drives the waves (no re-renders).
+    // Live voice level → CSS --level drives the sphere, halo and bars (no re-renders).
     try {
       const ctx = new AudioContext();
       const analyser = ctx.createAnalyser();
@@ -241,7 +261,7 @@ export function SpeakView({
       };
       meter.current = { ctx, raf: requestAnimationFrame(tick) };
     } catch {
-      // Waves are decorative; recording still works without the meter.
+      // Decorative only; recording still works without the meter.
     }
     const mime = pickMime();
     const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -251,8 +271,14 @@ export function SpeakView({
       stream.getTracks().forEach((t) => t.stop());
       stopMeter();
       setRecording(false);
+      setTapMode(false);
+      if (cancelled.current) {
+        liveClear();
+        return;
+      }
       if (Date.now() - startedAt.current < MIN_MS) {
-        setHint("Hold a little longer while you speak.");
+        liveClear();
+        setHint("Speak a little longer, then send.");
         return;
       }
       void upload(new Blob(chunks.current, { type: r.mimeType || "audio/webm" }));
@@ -260,104 +286,228 @@ export function SpeakView({
     rec.current = r;
     startedAt.current = Date.now();
     r.start();
+    if (liveWordsOn === "1") void liveStart(stream);
     setRecording(true);
-    maxTimer.current = setTimeout(stop, MAX_MS);
-  }, [busy, recording, stop, upload, stopMeter]);
+    vibrate(20);
+    maxTimer.current = setTimeout(() => stop(), MAX_MS);
+    if (stopAsap.current) stop(cancelled.current);
+  }, [busy, recording, stop, upload, stopMeter, liveClear, liveStart, liveWordsOn]);
 
-  const orb: OrbState = recording ? "listening" : busy ? "working" : (flash ?? (vault.is_frozen ? "frozen" : "idle"));
-  const [title, sub] = CAPTION[orb];
+  const onPressStart = () => {
+    if (busy) return;
+    setPressed(true);
+    if (recording) {
+      // Tap mode: a second tap on the mic sends.
+      stop();
+      return;
+    }
+    pressedAt.current = Date.now();
+    void start();
+  };
+  const onPressEnd = () => {
+    if (!pressed) return;
+    setPressed(false);
+    if (!pressedAt.current) return;
+    const held = Date.now() - pressedAt.current;
+    pressedAt.current = 0;
+    if (held >= HOLD_MS) stop();
+    else setTapMode(true);
+  };
+
+  const phase = recording ? "listening" : busy ? "working" : flash ? "done" : "idle";
+  const st = vaultState(data, now);
   const d = result ? describeRun({ ...result, kind: "voice" }) : null;
+  const heard = `${liveWords.firm} ${liveWords.guess}`.trim();
+
+  const status =
+    phase === "listening"
+      ? "SpeakPay is listening…"
+      : phase === "working"
+        ? "Processing…"
+        : phase === "done" && d
+          ? d.detail
+          : vault.is_frozen
+            ? "Your vault is frozen"
+            : `${st.label} · ${formatSol(data.vault_funds_lamports)} in your vault`;
+
+  let say: React.ReactNode;
+  if (phase === "listening") {
+    say = heard ? (
+      <span className={s.interim}>
+        {liveWords.firm ? <span className={s.firm}>{liveWords.firm} </span> : null}
+        {liveWords.guess}
+      </span>
+    ) : (
+      <span className={s.interim}>…</span>
+    );
+  } else if (phase === "working") {
+    say = <span className={s.processing}>{heard || "Processing what you said…"}</span>;
+  } else if (phase === "done" && frozenNote) {
+    say = frozenNote;
+  } else if (phase === "done" && d) {
+    say = d.title.split(" ").map((w, i) => (
+      <span className={s.word} key={`${w}${i}`} style={{ animationDelay: `${i * 70}ms` }}>
+        {w}&nbsp;
+      </span>
+    ));
+  } else {
+    say = <span className={s.sayMuted}>{vault.is_frozen ? "Your vault is frozen. Unfreeze it in Vault to pay again." : "Tap or hold the mic and say what you want to pay for."}</span>;
+  }
+
+  const stageHint =
+    phase === "listening" ? (tapMode ? "Tap send when you’re done, or ✕ to cancel" : "Let go when you’re done") : phase === "working" ? "Checking the page and your limits" : "Tap or hold to speak";
 
   return (
-    <div className={s.content}>
-      <div>
-        <h1 className={s.h1}>{username ? `Hi, @${username}` : "Speak to pay"}</h1>
-        <p className={s.lead}>Say what you want to pay for. I check the page and your limits first.</p>
+    <div className={`${s.speakGrid} ${s.wide}`}>
+      <div className={s.gStatus}>
+        <BalanceCard data={data} now={now} />
       </div>
 
-      <StatusStrip data={data} />
-
-      {data.vault_funds_lamports === 0 ? (
-        <div className={s.card}>
-          <p>Your vault is empty. Add funds before your first payment.</p>
-          <button className={s.btn} onClick={onGoToVault} type="button">
-            Add funds
-          </button>
-        </div>
-      ) : null}
-
-      <div className={s.orbWrap}>
-        <div className={s.orbStage} ref={stageRef}>
-          {orb === "idle" ? <span aria-hidden className={s.ring} /> : null}
-          {orb === "listening" ? (
-            <>
-              <span aria-hidden className={`${s.wave} ${s.wave2}`} />
-              <span aria-hidden className={s.wave} />
-            </>
-          ) : null}
-          {orb === "working" ? <span aria-hidden className={s.spin} /> : null}
+      <section
+        aria-label="Speak"
+        className={`${s.gStage} ${s.stage} ${phase === "listening" || phase === "working" ? s.live : ""} ${phase === "listening" ? s.listening : ""} ${phase === "done" ? s.done : ""} ${pressed ? s.bounce : ""}`}
+        ref={stageRef}
+      >
+        <span aria-hidden className={s.flood} />
+        <div className={s.sphereWrap}>
+          <span aria-hidden className={s.halo} />
           <button
-            aria-label={recording ? "Listening — release to send" : "Hold to speak"}
-            className={`${s.orb} ${s[`orb_${orb}`] ?? ""}`}
+            aria-label={recording ? "Send" : "Speak"}
+            className={s.sphere}
             disabled={busy}
             onContextMenu={(e) => e.preventDefault()}
-            onKeyDown={(e) => {
-              if (e.code === "Space" && !e.repeat) {
-                e.preventDefault();
-                void start();
-              }
-            }}
-            onKeyUp={(e) => e.code === "Space" && stop()}
-            onPointerDown={() => void start()}
-            onPointerLeave={stop}
-            onPointerUp={stop}
+            onPointerCancel={onPressEnd}
+            onPointerDown={onPressStart}
+            onPointerUp={onPressEnd}
+            tabIndex={-1}
             type="button"
           >
-            <OrbIcon state={orb} />
+            <span className={`${s.blob} ${s.blobA}`} />
+            <span className={`${s.blob} ${s.blobB}`} />
+            <span className={`${s.blob} ${s.blobC}`} />
+            <span className={`${s.blob} ${s.blobD}`} />
+            <span className={s.grain} />
+          </button>
+          {phase === "done" && flash ? (
+            <span className={s.resBadge} key={flash} style={{ color: TONE_COLOR[flash] }}>
+              <ResultGlyph tone={flash} />
+            </span>
+          ) : null}
+        </div>
+
+        <div aria-live="polite" className={s.stageStatus}>
+          {status}
+        </div>
+        <p className={s.say}>{say}</p>
+        {phase === "done" && result?.transcript ? <p className={`${s.muted} ${s.small}`}>You said “{result.transcript}”</p> : null}
+
+        <div className={s.controls}>
+          <button aria-label="Cancel" className={s.ghost} disabled={!recording} onClick={() => stop(true)} type="button">
+            <X size={22} strokeWidth={2.25} />
+          </button>
+          <div className={s.micWrap}>
+            <span aria-hidden className={s.micRing} />
+            <span aria-hidden className={s.ripple} />
+            <span aria-hidden className={s.ripple} />
+            <span aria-hidden className={s.ripple} />
+            {phase === "working" ? <span aria-hidden className={s.spinRing} /> : null}
+            <button
+              aria-label={recording ? "Listening — tap or let go to send" : "Tap or hold to speak"}
+              className={`${s.mic} ${pressed ? s.micPressed : ""}`}
+              disabled={busy}
+              onContextMenu={(e) => e.preventDefault()}
+              onKeyDown={(e) => {
+                if (e.code === "Space" && !e.repeat) {
+                  e.preventDefault();
+                  onPressStart();
+                }
+              }}
+              onKeyUp={(e) => e.code === "Space" && onPressEnd()}
+              onPointerCancel={onPressEnd}
+              onPointerDown={onPressStart}
+              onPointerUp={onPressEnd}
+              type="button"
+            >
+              <span className={s.micIcon}>
+                <Mic size={34} strokeWidth={2.25} />
+              </span>
+              <span aria-hidden className={s.eq}>
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            </button>
+          </div>
+          <button aria-label="Send" className={s.ghost} disabled={!recording} onClick={() => stop()} type="button">
+            <Send size={22} strokeWidth={2.25} />
           </button>
         </div>
-        <div aria-live="polite" className={s.orbCaption}>
-          <strong>{title}</strong>
-          <span className={s.muted}>{sub}</span>
-        </div>
-        {hint ? <p className={s.danger} style={{ marginTop: 8 }}>{hint}</p> : null}
+        <div className={s.stageHint}>{stageHint}</div>
+        {hint ? <p className={s.danger}>{hint}</p> : null}
+        {phase === "idle" ? (
+          <div className={s.chipsRow}>
+            {TRY.map((t) => (
+              <span className={s.tryChip} key={t}>
+                {t}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </section>
+
+      <div className={`${s.gResult} ${s.stack}`} style={{ gap: 16 }}>
+        {data.vault_funds_lamports === 0 ? (
+          <div className={s.card}>
+            <p>Your vault is empty. Add funds before your first payment.</p>
+            <button className={s.btn} onClick={onGoToVault} type="button">
+              Add funds
+            </button>
+          </div>
+        ) : null}
+        {result && d ? (
+          <div className={s.card}>
+            <div className={s.row} style={{ flexWrap: "nowrap", justifyContent: "flex-start" }}>
+              <ToneIcon tone={d.tone} />
+              <div style={{ minWidth: 0 }}>
+                <div className={s.listTitle}>{d.title}</div>
+                <div className={s.listSub}>{d.detail}</div>
+              </div>
+            </div>
+            {result.next_action === "sign_freeze" && !frozenNote ? (
+              <button className={s.btnFrozen} disabled={freeze.busy} onClick={() => void approveFreeze(result.run_id)} type="button">
+                <IceCube size={20} />
+                {freeze.busy ? "Waiting for your wallet…" : "Approve freeze in wallet"}
+              </button>
+            ) : null}
+            {frozenNote ? <TonePill tone="frozen">{frozenNote}</TonePill> : null}
+            {freeze.error || freezeError ? <p className={s.danger}>{freeze.error ?? freezeError}</p> : null}
+            <button className={s.btnSecondary} onClick={() => setReceipt(receiptFromVoice(result, resultAt))} type="button">
+              View receipt
+            </button>
+          </div>
+        ) : null}
       </div>
 
-      {result && d ? (
-        <div className={s.card}>
-          <div className={s.row} style={{ flexWrap: "nowrap", justifyContent: "flex-start" }}>
-            <ToneIcon tone={d.tone} />
-            <div style={{ minWidth: 0 }}>
-              <div className={s.listTitle}>{d.title}</div>
-              <div className={s.listSub}>{d.detail}</div>
-            </div>
-          </div>
-          {result.transcript ? <p className={s.muted}>You said “{result.transcript}”</p> : null}
-          {result.next_action === "sign_freeze" && !frozenNote ? (
-            <button className={s.btnFrozen} disabled={freeze.busy} onClick={() => void approveFreeze(result.run_id)} type="button">
-              <IceCube size={20} />
-              {freeze.busy ? "Waiting for your wallet…" : "Approve freeze in wallet"}
-            </button>
-          ) : null}
-          {frozenNote ? <TonePill tone="frozen">{frozenNote}</TonePill> : null}
-          {freeze.error || freezeError ? <p className={s.danger}>{freeze.error ?? freezeError}</p> : null}
-          <button className={s.btnSecondary} onClick={() => setReceipt(receiptFromVoice(result, resultAt))} type="button">
-            View receipt
+      <div className={`${s.gRecent} ${s.card}`} style={{ gap: 4 }}>
+        <div className={s.row}>
+          <h2 className={s.h2}>Recent</h2>
+          <button className={s.linkBtn} onClick={onViewAll} type="button">
+            View all <ChevronRight size={16} strokeWidth={2.25} />
           </button>
         </div>
-      ) : null}
-
-      <div className={s.stack}>
-        <span className={s.label}>Try saying</span>
-        <div className={s.tryList}>
-          {TRY.map((t) => (
-            <div className={s.tryItem} key={t}>
-              {t}
-            </div>
-          ))}
-        </div>
-        <p className={`${s.muted} ${s.small}`}>
-          Limit: up to {formatSol(vault.max_per_tx_lamports)} per payment. Payments on Solana can&apos;t be reversed, so SpeakPay checks first.
+        {recent.length ? (
+          <div className={s.list}>
+            {recent.slice(0, 3).map((r) => (
+              <ActivityRow key={r.id} onOpen={() => setReceipt(receiptFromRow(r))} row={r} />
+            ))}
+          </div>
+        ) : (
+          <p className={`${s.muted} ${s.small}`}>Your payments will show here.</p>
+        )}
+        <p className={`${s.muted} ${s.small}`} style={{ marginTop: 8 }}>
+          Up to {formatSol(vault.max_per_tx_lamports)} per payment. Payments on Solana can&apos;t be reversed, so SpeakPay checks first.
         </p>
       </div>
 

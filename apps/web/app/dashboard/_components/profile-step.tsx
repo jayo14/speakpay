@@ -4,28 +4,22 @@ import { useState } from "react";
 
 import s from "../dashboard.module.css";
 import { AVATAR_COLORS, Avatar } from "./avatar";
-import { SetupDots } from "./setup-dots";
+import { StepHead } from "./step-head";
 import { AVATAR_KEY, PROFILE_DONE_KEY, USERNAME_KEY, useLocalSetting } from "./use-local-setting";
 
 export const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 
 // Setup step 2: a username and an avatar colour. Saved on this device only; skippable.
-export function ProfileStep() {
-  const [, setUsername] = useLocalSetting(USERNAME_KEY, "");
+export function ProfileStep({ onBack }: { onBack: () => void }) {
+  const [saved, setUsername] = useLocalSetting(USERNAME_KEY, "");
   const [avatar, setAvatar] = useLocalSetting(AVATAR_KEY, "lavender");
   const [, setDone] = useLocalSetting(PROFILE_DONE_KEY, "");
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(saved);
   const ok = USERNAME_RE.test(draft);
 
   return (
     <div className={s.content}>
-      <div className={s.row} style={{ flexWrap: "nowrap" }}>
-        <span style={{ width: 40 }} />
-        <SetupDots step={2} />
-        <button className={s.linkBtn} onClick={() => setDone("1")} style={{ width: 40, justifyContent: "flex-end" }} type="button">
-          Skip
-        </button>
-      </div>
+      <StepHead onBack={onBack} onSkip={() => setDone("1")} step={2} />
       <div>
         <h1 className={s.h1}>Choose a username</h1>
         <p className={s.lead}>It&apos;s how SpeakPay greets you. No real name or email needed.</p>

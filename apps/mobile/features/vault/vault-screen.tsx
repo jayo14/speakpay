@@ -1,20 +1,24 @@
 import { explorerAddressUrl, explorerTxUrl, type VaultReadResponse } from '@speakpay/shared'
 import * as WebBrowser from 'expo-web-browser'
-import { ArrowUpFromLine, ChevronDown, FlaskConical, Lock } from 'lucide-react-native'
+import { useMobileWallet } from '@wallet-ui/react-native-web3js'
+import * as Haptics from 'expo-haptics'
+import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, FlaskConical, Lock } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
-import { IceCube, SetupDots } from '@/components/brand'
+import { IceCube, LogoMark } from '@/components/brand'
+import { GradientFill } from '@/components/visuals'
 import { TonePill } from '@/components/tone-icon'
 import { Button, Card, ErrorText, Row, Txt } from '@/components/ui'
 import { AppConfig } from '@/constants/app-config'
-import { fonts } from '@/constants/theme'
-import { SETUP_TOTAL } from '@/features/onboarding/onboarding-steps'
+import { fonts, HOLO } from '@/constants/theme'
+import { StepHeader } from '@/features/onboarding/onboarding-steps'
+import { usePrefs } from '@/features/prefs/prefs-provider'
 import { usePalette } from '@/features/prefs/prefs-provider'
 import { formatSol } from '@/features/shared/describe-run'
 import { ReadinessCard } from '@/features/vault/readiness-card'
 import { RoguePanel } from '@/features/vault/rogue-panel'
-import { FundPicker, PRESETS, RulesEditor, sentence, type Rules } from '@/features/vault/rules-editor'
+import { FundPicker, PRESETS, RulesEditor, type Rules } from '@/features/vault/rules-editor'
 import { useOwnerAction } from '@/features/vault/use-vault'
 import { ellipsify } from '@/utils/ellipsify'
 import { formatError } from '@/utils/format-error'
@@ -36,9 +40,10 @@ function ActionResult({ action }: { action: ReturnType<typeof useOwnerAction> })
 /** Setup step 5: spending rules. */
 export function RulesStep() {
   const action = useOwnerAction()
+  const { disconnect } = useMobileWallet()
   return (
     <>
-      <SetupDots step={5} total={SETUP_TOTAL} />
+      <StepHeader onBack={() => void disconnect()} step={5} />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">Set your spending rules</Txt>
         <Txt variant="muted">Solana enforces these limits — not the AI. You can change them any time.</Txt>
@@ -57,12 +62,42 @@ export function RulesStep() {
   )
 }
 
-/** Setup step 6: first deposit. */
-export function FundsStep() {
+/** Setup step 6: first deposit. Back goes to the rules (the vault exists, so that's an update). */
+export function FundsStep({ data }: { data: VaultReadResponse }) {
   const action = useOwnerAction()
+  const [editing, setEditing] = useState(false)
+  const v = data.vault!
+  const current: Rules = { maxPerTxLamports: v.max_per_tx_lamports, dailyCapLamports: v.daily_cap_lamports, cooldownSecs: v.cooldown_secs }
+  if (editing)
+    return (
+      <>
+        <StepHeader onBack={() => setEditing(false)} step={5} />
+        <View style={{ gap: 6 }}>
+          <Txt variant="h1">Change your spending rules</Txt>
+          <Txt variant="muted">Your vault is already created. Pick new limits and approve the change in your wallet.</Txt>
+        </View>
+        <RulesEditor
+          busy={action.isPending}
+          initial={current}
+          initialTrusted={v.allowlist[0] ?? ''}
+          onSubmit={(r, allowlist) =>
+            action.mutate(
+              {
+                action: 'update_policy',
+                params: { max_per_tx_lamports: r.maxPerTxLamports, daily_cap_lamports: r.dailyCapLamports, cooldown_secs: r.cooldownSecs, allowlist, agent_delegate: v.agent_delegate },
+              },
+              { onSuccess: () => setEditing(false) },
+            )
+          }
+          submitLabel="Save and continue"
+        />
+        <Button onPress={() => setEditing(false)} title="Keep my current rules" variant="secondary" />
+        <ActionResult action={action} />
+      </>
+    )
   return (
     <>
-      <SetupDots step={6} total={SETUP_TOTAL} />
+      <StepHeader onBack={() => setEditing(true)} step={6} />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">Add funds</Txt>
         <Txt variant="muted">Move Devnet SOL from your wallet into your vault. Your agent can only spend what&apos;s here.</Txt>
@@ -97,49 +132,161 @@ function Disclosure({ title, icon, children }: { title: string; icon?: React.Rea
   )
 }
 
-// Vault: balance, freeze, rules, funds, withdraw and the Security test.
+function KVRow({ k, v }: { k: string; v: string }) {
+  return (
+    <Row>
+      <Txt variant="muted">{k}</Txt>
+      <Txt style={{ fontFamily: fonts.bold }}>{v}</Txt>
+    </Row>
+  )
+}
+
+function Action({ label, icon, bg, onPress, on, disabled }: { label: string; icon: React.ReactNode; bg: string; onPress: () => void; on?: boolean; disabled?: boolean }) {
+  const p = usePalette()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled, expanded: on }}
+      disabled={disabled}
+      onPress={() => {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined)
+        onPress()
+      }}
+      style={({ pressed }) => ({
+        alignItems: 'center',
+        backgroundColor: on ? p.surface2 : p.surface,
+        borderColor: p.line,
+        borderRadius: 20,
+        borderWidth: 1,
+        flex: 1,
+        gap: 8,
+        opacity: disabled ? 0.5 : 1,
+        paddingVertical: 16,
+        transform: [{ scale: pressed ? 0.92 : 1 }],
+      })}
+    >
+      <View style={{ alignItems: 'center', backgroundColor: bg, borderRadius: 24, height: 48, justifyContent: 'center', width: 48 }}>{icon}</View>
+      <Txt style={{ fontFamily: fonts.bold, fontSize: 13 }}>{label}</Txt>
+    </Pressable>
+  )
+}
+
+// Vault: the holographic vault card, quick actions, rules and the Security test.
 export function VaultScreen({ data, onChanged }: { data: VaultReadResponse; onChanged: () => void }) {
   const p = usePalette()
+  const { prefs } = usePrefs()
   const action = useOwnerAction()
+  const [panel, setPanel] = useState<'none' | 'fund' | 'withdraw'>('none')
   const [confirmWithdraw, setConfirmWithdraw] = useState(false)
   const now = useNowSecs()
   const v = data.vault!
   const current: Rules = { maxPerTxLamports: v.max_per_tx_lamports, dailyCapLamports: v.daily_cap_lamports, cooldownSecs: v.cooldown_secs }
   const spent = now - v.window_start_ts < 86_400 ? v.daily_spent_lamports : 0
+  const toggle = (x: 'fund' | 'withdraw') => {
+    setConfirmWithdraw(false)
+    setPanel((cur) => (cur === x ? 'none' : x))
+  }
 
   return (
     <>
-      <Row>
-        <Txt variant="h1">Vault</Txt>
-        <TonePill label={v.is_frozen ? 'Frozen' : 'Active'} tone={v.is_frozen ? 'frozen' : 'paid'} />
-      </Row>
+      <View style={{ aspectRatio: 1.586, borderRadius: 24, elevation: 10, justifyContent: 'space-between', overflow: 'hidden', padding: 20, shadowColor: '#3D1766', shadowOffset: { height: 20, width: 0 }, shadowOpacity: 0.22, shadowRadius: 30 }}>
+        <GradientFill colors={HOLO} />
+        <Row>
+          <LogoMark color="#3D1766" size={38} />
+          <View style={{ backgroundColor: 'rgba(27,11,46,0.12)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
+            <Txt style={{ color: '#1B0B2E', fontFamily: fonts.bold, fontSize: 12, letterSpacing: 0.7 }}>DEVNET</Txt>
+          </View>
+        </Row>
+        <View>
+          <Txt style={{ color: '#1B0B2E', fontFamily: fonts.bold, fontSize: 13, opacity: 0.7 }}>Vault balance</Txt>
+          <Txt style={{ color: '#1B0B2E', fontSize: 34 }} variant="big">
+            {formatSol(data.vault_funds_lamports)}
+          </Txt>
+        </View>
+        <Row>
+          <Txt style={{ color: '#1B0B2E', fontFamily: fonts.bold }}>{prefs.username ? `@${prefs.username}` : 'Your vault'}</Txt>
+          <Pressable onPress={() => void WebBrowser.openBrowserAsync(explorerAddressUrl(v.vault_pda))}>
+            <Txt style={{ color: '#1B0B2E', opacity: 0.75 }} variant="mono">
+              {ellipsify(v.vault_pda, 4)}
+            </Txt>
+          </Pressable>
+        </Row>
+        {v.is_frozen ? (
+          <Animated.View entering={FadeIn.duration(280)} style={{ alignItems: 'center', backgroundColor: 'rgba(227,246,253,0.86)', bottom: 0, gap: 6, justifyContent: 'center', left: 0, position: 'absolute', right: 0, top: 0 }}>
+            <IceCube color="#0B4A66" size={56} />
+            <Txt style={{ color: '#0B4A66', fontFamily: fonts.bold, fontSize: 18 }}>Frozen</Txt>
+          </Animated.View>
+        ) : null}
+      </View>
 
-      <Card tone={v.is_frozen ? 'frozen' : undefined}>
-        <Txt variant="label">Vault balance</Txt>
-        <Txt variant="big">{formatSol(data.vault_funds_lamports)}</Txt>
-        <Txt variant="muted">
-          Spent today {formatSol(spent)} of {formatSol(v.daily_cap_lamports)} · {v.tx_count} payment{v.tx_count === 1 ? '' : 's'}
-        </Txt>
-      </Card>
-
-      <Card tone={v.is_frozen ? 'frozen' : undefined}>
-        <Txt variant="h2">{v.is_frozen ? 'Your vault is frozen' : 'Freeze vault'}</Txt>
-        <Txt variant="muted">{v.is_frozen ? "Your agent can't spend until you unfreeze." : 'Instantly stop your agent from spending. Say “Freeze my vault” too.'}</Txt>
-        <Button
-          busy={action.isPending && action.variables?.action === 'toggle_freeze'}
-          icon={v.is_frozen ? <Lock color={p.text} size={18} strokeWidth={1.75} /> : <IceCube color={p.frozen} size={20} />}
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <Action
+          bg={p.frozenSoft}
+          disabled={action.isPending}
+          icon={v.is_frozen ? <Lock color={p.frozen} size={24} strokeWidth={2.25} /> : <IceCube color={p.frozen} size={26} />}
+          label={action.isPending && action.variables?.action === 'toggle_freeze' ? 'Approve…' : v.is_frozen ? 'Unfreeze' : 'Freeze'}
           onPress={() => action.mutate({ action: 'toggle_freeze', params: { frozen: !v.is_frozen } }, { onSettled: onChanged })}
-          title={v.is_frozen ? 'Unfreeze' : 'Freeze'}
-          variant={v.is_frozen ? 'secondary' : 'frozen'}
         />
+        <Action bg={p.primarySoft} icon={<ArrowDownToLine color={p.primary} size={24} strokeWidth={2.25} />} label="Add funds" on={panel === 'fund'} onPress={() => toggle('fund')} />
+        <Action bg={p.blockedSoft} icon={<ArrowUpFromLine color={p.blocked} size={24} strokeWidth={2.25} />} label="Withdraw" on={panel === 'withdraw'} onPress={() => toggle('withdraw')} />
+      </View>
+
+      {panel === 'fund' ? (
+        <Animated.View entering={FadeIn.duration(220)}>
+          <Card>
+            <Txt variant="h2">Add funds</Txt>
+            <FundPicker
+              busy={action.isPending && action.variables?.action === 'deposit'}
+              label="Add"
+              onFund={(lamports) => action.mutate({ action: 'deposit', params: { amount_lamports: lamports } }, { onSettled: onChanged })}
+            />
+          </Card>
+        </Animated.View>
+      ) : null}
+      {panel === 'withdraw' ? (
+        <Animated.View entering={FadeIn.duration(220)}>
+          <Card>
+            <Txt variant="h2">Withdraw</Txt>
+            <Txt variant="muted">Move everything in the vault back to your wallet. Works even while frozen.</Txt>
+            <Button
+              busy={action.isPending && action.variables?.action === 'withdraw_all'}
+              disabled={data.vault_funds_lamports === 0}
+              icon={<ArrowUpFromLine color={p.blocked} size={18} strokeWidth={2} />}
+              onPress={() => {
+                if (!confirmWithdraw) return setConfirmWithdraw(true)
+                setConfirmWithdraw(false)
+                action.mutate({ action: 'withdraw_all' }, { onSettled: onChanged })
+              }}
+              title={confirmWithdraw ? `Tap again to withdraw ${formatSol(data.vault_funds_lamports)}` : 'Withdraw all'}
+              variant="danger"
+            />
+          </Card>
+        </Animated.View>
+      ) : null}
+
+      <ActionResult action={action} />
+
+      <Card>
+        <Row>
+          <Txt variant="label">Spent today</Txt>
+          <Txt variant="label">
+            {formatSol(spent)} of {formatSol(v.daily_cap_lamports)} · {v.tx_count} payment{v.tx_count === 1 ? '' : 's'}
+          </Txt>
+        </Row>
+        <View style={{ backgroundColor: p.surface3, borderRadius: 3, height: 6, overflow: 'hidden' }}>
+          <View style={{ backgroundColor: p.primary, borderRadius: 3, height: 6, width: `${Math.min(100, (spent / v.daily_cap_lamports) * 100)}%` }} />
+        </View>
       </Card>
 
       <Card>
-        <Txt variant="h2">Your rules</Txt>
-        <Txt>{sentence(current)}</Txt>
-        <Txt variant="muted">
-          Wait {v.cooldown_secs}s between payments · {v.allowlist.length ? `pays only ${v.allowlist.length === 1 ? '1 trusted wallet' : `${v.allowlist.length} trusted wallets`}` : 'can pay anyone'}
-        </Txt>
+        <Row>
+          <Txt variant="h2">Your rules</Txt>
+          <TonePill label={v.is_frozen ? 'Frozen' : 'Active'} tone={v.is_frozen ? 'frozen' : 'paid'} />
+        </Row>
+        <KVRow k="Per payment" v={`up to ${formatSol(v.max_per_tx_lamports)}`} />
+        <KVRow k="Per day" v={`up to ${formatSol(v.daily_cap_lamports)}`} />
+        <KVRow k="Wait between payments" v={`${v.cooldown_secs}s`} />
+        <KVRow k="Who it can pay" v={v.allowlist.length ? (v.allowlist.length === 1 ? '1 trusted wallet' : `${v.allowlist.length} trusted wallets`) : 'Anyone'} />
         <Disclosure title="Edit rules">
           <RulesEditor
             busy={action.isPending && action.variables?.action === 'update_policy'}
@@ -160,36 +307,9 @@ export function VaultScreen({ data, onChanged }: { data: VaultReadResponse; onCh
       </Card>
 
       <Card>
-        <Txt variant="h2">Add funds</Txt>
-        <FundPicker
-          busy={action.isPending && action.variables?.action === 'deposit'}
-          label="Add"
-          onFund={(lamports) => action.mutate({ action: 'deposit', params: { amount_lamports: lamports } }, { onSettled: onChanged })}
-        />
-      </Card>
-
-      <Card>
-        <Txt variant="h2">Withdraw</Txt>
-        <Txt variant="muted">Move everything in the vault back to your wallet. Works even while frozen.</Txt>
-        <Button
-          busy={action.isPending && action.variables?.action === 'withdraw_all'}
-          disabled={data.vault_funds_lamports === 0}
-          icon={<ArrowUpFromLine color={p.blocked} size={18} strokeWidth={1.75} />}
-          onPress={() => {
-            if (!confirmWithdraw) return setConfirmWithdraw(true)
-            setConfirmWithdraw(false)
-            action.mutate({ action: 'withdraw_all' }, { onSettled: onChanged })
-          }}
-          title={confirmWithdraw ? `Tap again to withdraw ${formatSol(data.vault_funds_lamports)}` : 'Withdraw all'}
-          variant="danger"
-        />
-      </Card>
-
-      <ActionResult action={action} />
-
-      <Card>
-        <Disclosure icon={<FlaskConical color={p.text} size={18} strokeWidth={1.75} />} title="Security test & demo checks">
+        <Disclosure icon={<FlaskConical color={p.text} size={18} strokeWidth={2} />} title="Security test & demo checks">
           <View style={{ gap: 20 }}>
+            <Txt variant="small">Try a rogue payment and watch the vault stop it.</Txt>
             <ReadinessCard data={data} />
             <RoguePanel onRun={onChanged} vaultPda={v.vault_pda} />
             <View style={{ gap: 6 }}>

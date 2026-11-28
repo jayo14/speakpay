@@ -124,8 +124,10 @@ Package manager: **pnpm** only (no npm/yarn lockfiles). Node ≥ 20.
   before intent-LLM, hashing, or signing. Page content is never sent to any LLM.
 - ElevenLabs: REST STT `POST /v1/speech-to-text` (model from `ELEVENLABS_STT_MODEL_ID`,
   default `scribe_v3`) and REST TTS `POST /v1/text-to-speech/{voice_id}` (model from
-  `ELEVENLABS_TTS_MODEL_ID`, default `eleven_flash_v2_5`). **No WebRTC, no websockets,
-  no Conversational AI SDK.**
+  `ELEVENLABS_TTS_MODEL_ID`, default `eleven_flash_v2_5`). **No WebRTC, no Conversational AI SDK.**
+  One exception: the live-words preview may open the ElevenLabs Scribe v2 Realtime WebSocket with a
+  single-use token from `POST /api/stt-token` (never the API key on a client). Its text is display-only:
+  intent, evidence hash and payment always use the REST transcript.
 - Supabase: clients use the anon key for reads + Realtime only; all writes go
   through `apps/web` with the service role.
 
@@ -198,6 +200,7 @@ Append here (date, WAT time, who, decision, why). Keep PRD §9 in sync for big o
 | Block 2 | scaffold | Voice path sends with **preflight on**; only the rogue route skips it (PRD D9) | A policy violation in the voice path is caught in simulation (no fee) and still reported as `ONCHAIN_REJECTED` with the validator's `PolicyError`; `tx_signature` is null then. |
 | Block 2 | scaffold | If the audit insert fails after a payment, the response keeps `status: PASSED` + real signature and sets `error_code: AUDIT_WRITE_FAILED` | Never hide a completed on-chain transfer behind an error. |
 | Block 2 | scaffold | Intent LLM fallback uses the official `@anthropic-ai/sdk` `messages.parse` + `zodOutputFormat` (structured outputs), `effort: "low"`; refusals fall back to the grammar result | Typed, schema-validated output; no forced `tool_choice`. |
+| 2026-11-28 14:06 | bukola2005 | Live words while you talk use **ElevenLabs Scribe v2 Realtime** (WebSocket, single-use token from new `POST /api/stt-token`) on web and Android, replacing the browser's speech recognition | Same provider as payments, no audio sent to Google, partials in about 150 ms. Display-only, so the locked REST payment path is unchanged. |
 | Block 3 | human-approved | **`EXPO_PUBLIC_MERCHANT_CLEAN_WALLET`** (public pubkey) prefills the mobile create form's allowlist; the web dashboard gets the server's `MERCHANT_CLEAN_WALLET` as a prop (no new web var) | PRD §2/§8.2 demo allowlist. Still editable; empty = open allowlist. |
 | Block 4 | built in parallel with G1 (human-approved) | Stage 2 routes and UI shipped before G1 is signed off | User asked to build in parallel; G1 must still pass before the demo is recorded. |
 | Block 4 | scaffold | Rogue route labels outcomes truthfully: a "rogue" amount inside policy really pays and is logged `PASSED` | Zero-Mock: the demo uses 0.01 SOL only after a freeze, where it fails with `VaultFrozen`. |

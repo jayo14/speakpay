@@ -54,8 +54,11 @@ export const fonts = {
 
 export const radius = { card: 20, field: 14, pill: 999 } as const
 
-/** Motion: eased, 160–280 ms, never bouncy. */
+/** Motion: eased, 160–280 ms; springs only for presses and indicators. */
 export const motion = { fast: 160, med: 280 } as const
+
+/** The vault card's holographic colours (lavender → mint → ice → blush), shared by the sphere and mic. */
+export const HOLO = ['#E9DDFB', '#C9B6F2', '#9FE3C9', '#8FDCF7', '#F3C9EC'] as const
 
 export const AVATAR_COLORS = [
   { id: 'lavender', bg: '#C9B6F2' },

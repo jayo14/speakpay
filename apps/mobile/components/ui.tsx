@@ -26,10 +26,10 @@ export function Txt({ variant = 'body', color, style, ...rest }: TextProps & { v
 }
 
 /** Screen container: safe area, scroll, and a gentle ease-in on mount. */
-export function Screen({ children, scroll = true, header }: PropsWithChildren<{ scroll?: boolean; header?: ReactNode }>) {
+export function Screen({ children, scroll = true, header, footer }: PropsWithChildren<{ scroll?: boolean; header?: ReactNode; footer?: ReactNode }>) {
   const p = usePalette()
   const body = (
-    <Animated.View entering={FadeInDown.duration(motion.med).easing(ease)} style={{ gap: 16, paddingBottom: 40 }}>
+    <Animated.View entering={FadeInDown.duration(motion.med).easing(ease)} style={{ gap: 16, paddingBottom: footer ? 120 : 40 }}>
       {children}
     </Animated.View>
   )
@@ -43,6 +43,7 @@ export function Screen({ children, scroll = true, header }: PropsWithChildren<{ 
       ) : (
         <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 8 }}>{body}</View>
       )}
+      {footer}
     </SafeAreaView>
   )
 }

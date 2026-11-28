@@ -12,3 +12,4 @@ Ideas raised during the UX review. Each needs a feasibility check with the backe
 | **Activity search & filters** | Find a payment by merchant, amount or date. | Frontend-only; can be done any time. |
 | **Monthly spending summary** | "You spent 0.4 SOL this month, mostly on Dev3pack." | Can be computed from `audit_runs`. |
 | **Sign in with Google** | Easier sign-up. | Explicitly **not now**. |
+

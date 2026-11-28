@@ -7,20 +7,20 @@ import { useSyncExternalStore } from "react";
 
 import s from "../dashboard.module.css";
 import { LogoMark } from "./logo";
-import { SetupDots } from "./setup-dots";
+import { StepHead } from "./step-head";
 
 const emptySubscribe = () => () => {};
 
 // Step 1 of setup. Wallet Standard wallets (Phantom, Solflare) only register in the browser,
 // so render the list after mount to keep SSR and first client render identical.
-export function ConnectCard() {
+export function ConnectCard({ onBack }: { onBack: () => void }) {
   const { wallets, wallet, select, connecting } = useWallet();
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const installed = wallets.filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
 
   return (
     <div className={s.content}>
-      <SetupDots step={1} />
+      <StepHead onBack={onBack} step={1} />
       <div className={s.hero}>
         <span className={s.heroMark}>
           <LogoMark size={64} />
