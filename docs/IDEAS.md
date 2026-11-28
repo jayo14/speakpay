@@ -13,5 +13,3 @@ Ideas raised during the UX review. Each needs a feasibility check with the backe
 | **Monthly spending summary** | "You spent 0.4 SOL this month, mostly on Dev3pack." | Can be computed from `audit_runs`. |
 | **Sign in with Google** | Easier sign-up. | Explicitly **not now**. |
 
-## Live words while you talk on Android
-The web app previews your words in light grey as you speak, using the browser's own speech recognition. Android needs a native module for the same effect (for example `expo-speech-recognition` with on-device recognition). Android's recogniser and `expo-audio` can't both hold the microphone, so the module would also have to record the audio file we send to `/api/voice-command`. That needs testing on a real phone before it ships. The ElevenLabs transcript stays the one that counts for payments; truly streaming ElevenLabs STT is ruled out (AGENTS.md §5.3: no websockets).
