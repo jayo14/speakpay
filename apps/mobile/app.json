@@ -37,7 +37,16 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "SpeakPay records your voice only while you hold the talk button."
+          "microphonePermission": "SpeakPay records your voice only while you're speaking to the mic."
+        }
+      ],
+      [
+        "@siteed/audio-studio",
+        {
+          "enablePhoneStateHandling": false,
+          "enableNotifications": false,
+          "enableBackgroundAudio": false,
+          "enableDeviceDetection": false
         }
       ],
       "expo-font",

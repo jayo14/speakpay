@@ -37,7 +37,8 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
 export async function apiPostAudio<T>(path: string, fileUri: string, fields: Record<string, string>): Promise<T> {
   const form = new FormData()
   // React Native's FormData accepts { uri, name, type } for local files.
-  form.append('audio', { uri: fileUri, name: 'command.m4a', type: 'audio/m4a' } as unknown as Blob)
+  const wav = /\.wav$/i.test(fileUri)
+  form.append('audio', { uri: fileUri, name: wav ? 'command.wav' : 'command.m4a', type: wav ? 'audio/wav' : 'audio/m4a' } as unknown as Blob)
   for (const [k, v] of Object.entries(fields)) form.append(k, v)
   return handle<T>(await fetch(url(path), { method: 'POST', body: form }))
 }
