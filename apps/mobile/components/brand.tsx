@@ -76,3 +76,12 @@ export function SetupDots({ step, total }: { step: number; total: number }) {
     </View>
   )
 }
+
+/** Logo on a plum tile (same as the app icon). */
+export function LogoTile({ size = 40 }: { size?: number }) {
+  return (
+    <View style={{ alignItems: 'center', backgroundColor: '#3D1766', borderRadius: size * 0.28, height: size, justifyContent: 'center', width: size }}>
+      <LogoMark color="#C9B6F2" size={size * 0.7} />
+    </View>
+  )
+}
