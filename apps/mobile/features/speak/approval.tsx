@@ -84,8 +84,8 @@ export function ApprovalBanner({ pending, onProceed, onDismiss }: { pending: Pen
         <BellRing color={p.paid} size={20} strokeWidth={2.25} />
       </View>
       <View style={{ flex: 1 }}>
-        <Txt numberOfLines={1} style={{ fontFamily: fonts.bold }}>
-          Ready to pay {pending.vendor_name} {formatSol(pending.amount_lamports)}
+        <Txt numberOfLines={2} style={{ fontFamily: fonts.bold }}>
+          Pay {pending.vendor_name} {formatSol(pending.amount_lamports)}?
         </Txt>
         <Txt variant="small">{left > 0 ? `Check before anything is sent · ${mmss(left)}` : 'Expired · nothing was sent'}</Txt>
       </View>

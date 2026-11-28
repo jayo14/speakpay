@@ -1,13 +1,14 @@
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import * as WebBrowser from 'expo-web-browser'
-import { AudioLines, CircleHelp, Fingerprint, Info, Lock, LogOut, MonitorSmartphone, Moon, Timer, X } from 'lucide-react-native'
+import { AudioLines, CircleHelp, Fingerprint, Info, Languages, Lock, LogOut, MonitorSmartphone, Moon, X } from 'lucide-react-native'
 import { PropsWithChildren, useEffect, useState } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
 import { Avatar } from '@/components/brand'
 import { Sheet } from '@/components/sheet'
-import { Chip, Divider, Row, Toggle, Txt } from '@/components/ui'
+import { Divider, Row, Toggle, Txt } from '@/components/ui'
 import { AVATAR_COLORS, fonts, radius } from '@/constants/theme'
 import { biometricsAvailable, biometricUnlock } from '@/features/lock/biometrics'
+import { LanguageChoices, LanguageNote } from '@/features/onboarding/language'
 import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 import { ellipsify } from '@/utils/ellipsify'
 
@@ -103,18 +104,6 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
         </View>
       </Section>
 
-      <Section title="Payments">
-        <Line icon={icon(Timer)} label="Cancel window before paying" />
-        <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 32 }}>
-          {['3', '5', '10'].map((v) => (
-            <Chip active={prefs.cancelWindow === v} disabled key={v} label={`${v}s`} onPress={() => set({ cancelWindow: v })} />
-          ))}
-        </View>
-        <Txt style={{ paddingLeft: 32 }} variant="small">
-          Coming in the next update — it needs a small server change first.
-        </Txt>
-      </Section>
-
       <Section title="Voice">
         <Line
           icon={icon(AudioLines)}
@@ -164,6 +153,11 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
           label="Dark mode"
           right={<Toggle disabled={prefs.theme === 'system'} label="Dark mode" on={prefs.theme === 'dark'} onChange={(v) => set({ theme: v ? 'dark' : 'light' })} />}
         />
+        <Line icon={icon(Languages)} label="Language" />
+        <View style={{ gap: 8, paddingLeft: 32 }}>
+          <LanguageChoices onChange={(language) => set({ language })} value={prefs.language} />
+          <LanguageNote value={prefs.language} />
+        </View>
       </Section>
 
       {account ? (

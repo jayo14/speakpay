@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, TextInput, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { Avatar, LogoTile, SetupDots } from '@/components/brand'
 import { PhantomLogo, SolflareLogo } from '@/components/wallet-logos'
+import { LanguageChoices, LanguageNote } from '@/features/onboarding/language'
 import { WelcomeArt } from '@/components/welcome-art'
 import { Button, ErrorText, Row, Screen, Txt } from '@/components/ui'
 import { AVATAR_COLORS, fonts, radius } from '@/constants/theme'
@@ -15,8 +16,8 @@ import { PinPad } from '@/features/lock/pin-pad'
 import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 import { formatError } from '@/utils/format-error'
 
-// First run: Welcome → Profile → PIN → Fingerprint → Connect → Rules → Funds (6 dotted steps after Welcome).
-export const SETUP_TOTAL = 6
+// First run: Welcome → Language → Profile → PIN → Fingerprint → Connect → Rules → Funds (7 dotted steps after Welcome).
+export const SETUP_TOTAL = 7
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/
 
 /** Back (to fix a mistake) · progress dots · optional Skip. */
@@ -90,6 +91,22 @@ export function WelcomeStep() {
   )
 }
 
+export function LanguageStep() {
+  const { prefs, set } = usePrefs()
+  return (
+    <Screen>
+      <StepHeader onBack={() => set({ welcomed: false })} step={1} />
+      <View style={{ gap: 6 }}>
+        <Txt variant="h1">Choose your language</Txt>
+        <Txt variant="muted">You can change it any time in Settings.</Txt>
+      </View>
+      <LanguageChoices onChange={(language) => set({ language })} value={prefs.language} />
+      <LanguageNote value={prefs.language} />
+      <Button onPress={() => set({ languageDone: true })} title="Continue" />
+    </Screen>
+  )
+}
+
 export function ProfileStep() {
   const p = usePalette()
   const { prefs, set } = usePrefs()
@@ -99,7 +116,7 @@ export function ProfileStep() {
 
   return (
     <Screen>
-      <StepHeader onBack={() => set({ welcomed: false })} onSkip={() => set({ avatar, profileDone: true })} step={1} />
+      <StepHeader onBack={() => set({ languageDone: false })} onSkip={() => set({ avatar, profileDone: true })} step={2} />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">Choose a username</Txt>
         <Txt variant="muted">It&apos;s how SpeakPay greets you. No real name or email needed.</Txt>
@@ -167,7 +184,7 @@ export function CreatePinStep({ onCreated }: { onCreated: () => void }) {
           if (first) setFirst(null)
           else set({ profileDone: false })
         }}
-        step={2}
+        step={3}
       />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">{first ? 'Confirm your PIN' : 'Create a 6-digit PIN'}</Txt>
@@ -224,7 +241,7 @@ export function BiometricStep() {
       <StepHeader
         onBack={() => void clearPin().then(() => set({ pinDone: false }))}
         onSkip={() => set({ biometric: false, biometricAsked: true })}
-        step={3}
+        step={4}
       />
       <View style={{ alignItems: 'center', gap: 24, paddingVertical: 40 }}>
         <View style={{ alignItems: 'center', backgroundColor: p.primarySoft, borderRadius: 64, height: 128, justifyContent: 'center', width: 128 }}>
@@ -287,7 +304,7 @@ export function ConnectStep() {
       <StepHeader
         // Back to the fingerprint step, or to the PIN if this phone has no fingerprint sensor.
         onBack={() => (canBio ? set({ biometricAsked: false }) : void clearPin().then(() => set({ pinDone: false, biometricAsked: false })))}
-        step={4}
+        step={5}
       />
       <View style={{ gap: 6 }}>
         <Txt variant="h1">Connect your wallet</Txt>
