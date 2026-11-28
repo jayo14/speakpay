@@ -10,6 +10,7 @@ import { Button, Screen, Txt } from '@/components/ui'
 import { fonts, palettes } from '@/constants/theme'
 import { ActivityScreen } from '@/features/activity/activity-screen'
 import { useAuditFeed } from '@/features/activity/use-audit-feed'
+import { useT } from '@/features/onboarding/language'
 import { hasPin } from '@/features/lock/pin'
 import { LockScreen } from '@/features/lock/lock-screen'
 import { SettingsDrawer } from '@/features/main/settings-drawer'
@@ -21,10 +22,10 @@ import { FundsStep, RulesStep, VaultScreen } from '@/features/vault/vault-screen
 import { formatError } from '@/utils/format-error'
 
 type Tab = 'speak' | 'activity' | 'vault'
-const TABS: { id: Tab; label: string; Icon: typeof Mic }[] = [
-  { id: 'speak', label: 'Speak', Icon: Mic },
-  { id: 'activity', label: 'Activity', Icon: ReceiptText },
-  { id: 'vault', label: 'Vault', Icon: Shield },
+const TABS: { id: Tab; key: 'nav.speak' | 'nav.activity' | 'nav.vault'; Icon: typeof Mic }[] = [
+  { id: 'speak', key: 'nav.speak', Icon: Mic },
+  { id: 'activity', key: 'nav.activity', Icon: ReceiptText },
+  { id: 'vault', key: 'nav.vault', Icon: Shield },
 ]
 const RELOCK_AFTER_MS = 60_000
 const spring = { damping: 16, stiffness: 180, mass: 0.7 }
@@ -61,6 +62,7 @@ function Header({ title, onProfile }: { title: string; onProfile: () => void }) 
 function Dock({ tab, onTab, newActivity }: { tab: Tab; onTab: (t: Tab) => void; newActivity: boolean }) {
   const p = usePalette()
   const insets = useSafeAreaInsets()
+  const { t } = useT()
   const [w, setW] = useState(0)
   const i = TABS.findIndex((x) => x.id === tab)
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: withSpring((w / 3) * i + (w / 3 - 64) / 2, spring) }] }))
@@ -81,7 +83,7 @@ function Dock({ tab, onTab, newActivity }: { tab: Tab; onTab: (t: Tab) => void; 
     >
       <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row' }}>
         {w ? <Animated.View style={[{ backgroundColor: p.primarySoft, borderRadius: 16, height: 32, left: 0, position: 'absolute', top: 6, width: 64 }, pill]} /> : null}
-        {TABS.map(({ id, label, Icon }) => {
+        {TABS.map(({ id, key, Icon }) => {
           const on = id === tab
           const c = on ? p.primary : p.textMuted
           return (
@@ -96,7 +98,7 @@ function Dock({ tab, onTab, newActivity }: { tab: Tab; onTab: (t: Tab) => void; 
               {id === 'activity' && newActivity && !on ? (
                 <View style={{ backgroundColor: p.paid, borderColor: p.surface, borderRadius: 6, borderWidth: 2, height: 11, left: '50%', marginLeft: 6, position: 'absolute', top: 7, width: 11 }} />
               ) : null}
-              <Txt style={{ color: c, fontFamily: on ? fonts.bold : fonts.semibold, fontSize: 11 }}>{label}</Txt>
+              <Txt style={{ color: c, fontFamily: on ? fonts.bold : fonts.semibold, fontSize: 11 }}>{t(key)}</Txt>
             </Pressable>
           )
         })}
@@ -109,6 +111,7 @@ function Dock({ tab, onTab, newActivity }: { tab: Tab; onTab: (t: Tab) => void; 
 export function AppGate() {
   const p = usePalette()
   const { prefs, ready, set } = usePrefs()
+  const { t: tr } = useT()
   const { account } = useMobileWallet()
   const owner = account?.address.toBase58()
   const vault = useVault(owner)
@@ -185,7 +188,7 @@ export function AppGate() {
     )
 
   const refresh = () => void vault.refetch()
-  const title = TABS.find((x) => x.id === tab)!.label
+  const title = tr(TABS.find((x) => x.id === tab)!.key)
   return (
     <>
       <Screen footer={<Dock newActivity={!!newest && newest > seen && tab !== 'activity'} onTab={setTab} tab={tab} />} header={<Header onProfile={() => setDrawer(true)} title={title} />}>

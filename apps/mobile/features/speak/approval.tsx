@@ -12,6 +12,7 @@ import { biometricUnlock } from '@/features/lock/biometrics'
 import { checkPin } from '@/features/lock/pin'
 import { PinPad } from '@/features/lock/pin-pad'
 import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
+import { useT } from '@/features/onboarding/language'
 import { formatSol } from '@/features/shared/describe-run'
 
 function useSecondsLeft(expiresAt: string) {
@@ -56,6 +57,7 @@ export function GoButton({ title, onPress, disabled, busy }: { title: string; on
 /** In-app notification: a verified payment is waiting. Proceed opens the details sheet. */
 export function ApprovalBanner({ pending, onProceed, onDismiss }: { pending: PendingPayment; onProceed: () => void; onDismiss: () => void }) {
   const p = usePalette()
+  const { t } = useT()
   const left = useSecondsLeft(pending.expires_at)
   useEffect(() => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined)
@@ -85,11 +87,11 @@ export function ApprovalBanner({ pending, onProceed, onDismiss }: { pending: Pen
       </View>
       <View style={{ flex: 1 }}>
         <Txt numberOfLines={2} style={{ fontFamily: fonts.bold }}>
-          Pay {pending.vendor_name} {formatSol(pending.amount_lamports)}?
+          {t('speak.readyToPay', { merchant: pending.vendor_name, amount: formatSol(pending.amount_lamports) })}
         </Txt>
-        <Txt variant="small">{left > 0 ? `Check before anything is sent · ${mmss(left)}` : 'Expired · nothing was sent'}</Txt>
+        <Txt variant="small">{left > 0 ? t('approve.barSub', { time: mmss(left) }) : t('approve.expiredShort')}</Txt>
       </View>
-      <GoButton disabled={left === 0} onPress={onProceed} title="Proceed" />
+      <GoButton disabled={left === 0} onPress={onProceed} title={t('approve.proceed')} />
       <Pressable accessibilityLabel="Hide" accessibilityRole="button" hitSlop={10} onPress={onDismiss}>
         <X color={p.textMuted} size={18} strokeWidth={2} />
       </Pressable>
@@ -137,6 +139,7 @@ export function ApprovalSheet({
 }) {
   const p = usePalette()
   const { prefs } = usePrefs()
+  const { t } = useT()
   const left = useSecondsLeft(pending.expires_at)
   const [step, setStep] = useState<'details' | 'pin'>('details')
   const [errorKey, setErrorKey] = useState(0)
@@ -158,20 +161,20 @@ export function ApprovalSheet({
       {step === 'details' ? (
         <Animated.View entering={FadeIn.duration(200)} style={{ gap: 16 }}>
           <Row>
-            <Txt variant="label">Check before you pay</Txt>
+            <Txt variant="label">{t('approve.title')}</Txt>
             <Pressable accessibilityLabel="Close" accessibilityRole="button" hitSlop={10} onPress={close}>
               <X color={p.text} size={20} strokeWidth={2} />
             </Pressable>
           </Row>
           <View style={{ alignItems: 'center', gap: 2, paddingVertical: 6 }}>
-            <Txt variant="label">You&apos;re paying</Txt>
+            <Txt variant="label">{t('approve.youPay')}</Txt>
             <Txt variant="big">{formatSol(pending.amount_lamports)}</Txt>
             <Txt style={{ fontFamily: fonts.bold, fontSize: 17, textAlign: 'center' }}>
               {pending.vendor_name}
               {pending.plan_name ? ` · ${pending.plan_name}` : ''}
             </Txt>
           </View>
-          <KV k="To wallet">
+          <KV k={t('approve.toWallet')}>
             <Txt selectable variant="mono">
               {pending.recipient_pubkey}
             </Txt>
@@ -180,42 +183,42 @@ export function ApprovalSheet({
               <ExternalLink color={p.primary} size={14} strokeWidth={2} />
             </Pressable>
           </KV>
-          <KV k="Page checked">
+          <KV k={t('approve.page')}>
             <Txt>{pending.target_url.replace(/^https?:\/\//, '')}</Txt>
-            <Txt variant="small">No hidden instructions found</Txt>
+            <Txt variant="small">{t('approve.noHidden')}</Txt>
           </KV>
           {pending.terms_summary ? (
-            <KV k="Terms">
+            <KV k={t('approve.terms')}>
               <Txt>{pending.terms_summary}</Txt>
             </KV>
           ) : null}
           {transcript ? (
-            <KV k="You said">
+            <KV k={t('approve.youSaidLabel')}>
               <Txt>“{transcript}”</Txt>
             </KV>
           ) : null}
-          <KV k="Your limits">
+          <KV k={t('approve.limits')}>
             <Txt>
-              Up to {formatSol(vault.max_per_tx_lamports)} per payment · {formatSol(leftToday)} left today
+              {t('approve.limitsValue', { max: formatSol(vault.max_per_tx_lamports), left: formatSol(leftToday) })}
             </Txt>
           </KV>
           {error ? <ErrorText>{error}</ErrorText> : null}
-          <GoButton disabled={left === 0} onPress={() => setStep('pin')} title={left === 0 ? 'Expired · say it again' : `Proceed · pay ${formatSol(pending.amount_lamports)}`} />
-          <Button busy={busy === 'cancel'} onPress={onCancel} title="Cancel payment" variant="secondary" />
+          <GoButton disabled={left === 0} onPress={() => setStep('pin')} title={left === 0 ? t('approve.expired') : t('approve.proceedPay', { amount: formatSol(pending.amount_lamports) })} />
+          <Button busy={busy === 'cancel'} onPress={onCancel} title={t('approve.cancel')} variant="secondary" />
           <Txt style={{ textAlign: 'center' }} variant="small">
-            {left > 0 ? `Nothing is sent until you confirm with your PIN · ${mmss(left)} left` : 'This payment expired. Nothing was sent.'}
+            {left > 0 ? t('approve.nothingSentPin', { time: mmss(left) }) : t('approve.expiredLong')}
           </Txt>
         </Animated.View>
       ) : (
         <Animated.View entering={FadeIn.duration(200)} style={{ gap: 16 }}>
           <Row>
             <Pressable accessibilityRole="button" disabled={!!busy} hitSlop={10} onPress={() => setStep('details')}>
-              <Txt style={{ color: p.primary, fontFamily: fonts.semibold }}>Back to details</Txt>
+              <Txt style={{ color: p.primary, fontFamily: fonts.semibold }}>{t('approve.back')}</Txt>
             </Pressable>
             <Txt variant="small">{left > 0 ? mmss(left) : 'Expired'}</Txt>
           </Row>
           <View style={{ alignItems: 'center', gap: 4 }}>
-            <Txt variant="h2">Enter your PIN to pay</Txt>
+            <Txt variant="h2">{t('approve.pinTitle')}</Txt>
             <Txt style={{ textAlign: 'center' }} variant="muted">
               {formatSol(pending.amount_lamports)} to {pending.vendor_name}
             </Txt>
@@ -223,7 +226,7 @@ export function ApprovalSheet({
           {busy === 'confirm' ? (
             <View style={{ alignItems: 'center', gap: 10, paddingVertical: 40 }}>
               <ActivityIndicator color={p.paid} size="large" />
-              <Txt variant="muted">Paying on Solana…</Txt>
+              <Txt variant="muted">{t('approve.paying')}</Txt>
             </View>
           ) : (
             <PinPad

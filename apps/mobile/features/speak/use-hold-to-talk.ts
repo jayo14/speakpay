@@ -30,7 +30,7 @@ function levelOf(b64: string): number {
  *    (single-use token from POST /api/stt-token; display only).
  * `start()` begins; `stop()` sends; `stop(true)` throws the recording away.
  */
-export function useHoldToTalk(onRecorded: (uri: string) => void, opts: { vaultPda: string; owner: string; liveWords: boolean }) {
+export function useHoldToTalk(onRecorded: (uri: string) => void, opts: { vaultPda: string; owner: string; liveWords: boolean; languageCode: string }) {
   const recorder = useAudioRecorder()
   const [recording, setRecording] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
@@ -61,7 +61,7 @@ export function useHoldToTalk(onRecorded: (uri: string) => void, opts: { vaultPd
     try {
       const { token } = await apiPost<SttTokenResponse>('/api/stt-token', { vault_pda: opts.vaultPda, owner_pubkey: opts.owner })
       if (l.closed) return
-      const ws = new WebSocket(liveSttUrl(token, 'en'))
+      const ws = new WebSocket(liveSttUrl(token, opts.languageCode))
       l.ws = ws
       ws.onopen = () => {
         for (const m of l.queue.splice(0)) ws.send(m)
@@ -72,7 +72,7 @@ export function useHoldToTalk(onRecorded: (uri: string) => void, opts: { vaultPd
     } catch {
       // Preview only: recording and payment carry on without it.
     }
-  }, [opts.vaultPda, opts.owner])
+  }, [opts.vaultPda, opts.owner, opts.languageCode])
 
   const onChunk = useCallback(async (e: AudioDataEvent) => {
     if (typeof e.data !== 'string' || !e.data) return

@@ -1,21 +1,17 @@
-import { useId } from 'react'
+import { LANGUAGES, languageInfo, translate, type LanguageCode, type LanguageInfo, type MessageKey } from '@speakpay/shared'
+import * as Haptics from 'expo-haptics'
+import { Check, ChevronDown } from 'lucide-react-native'
+import { useCallback, useId, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Svg, { ClipPath, Defs, Path, Rect } from 'react-native-svg'
+import { Sheet } from '@/components/sheet'
 import { Txt } from '@/components/ui'
-import { fonts } from '@/constants/theme'
-import { usePalette } from '@/features/prefs/prefs-provider'
+import { fonts, radius } from '@/constants/theme'
+import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 
-// Language preference. UI only for now: the choice is saved, but SpeakPay still speaks and listens in
-// English until other languages ship (docs/IDEAS.md). Same options as the web app.
-export const LANGUAGES = [
-  { id: 'en', name: 'English', native: 'Default', flag: 'gb', ready: true },
-  { id: 'yo', name: 'Yorùbá', native: 'Èdè Yorùbá', flag: 'ng', ready: false },
-  { id: 'ig', name: 'Igbo', native: 'Asụsụ Igbo', flag: 'ng', ready: false },
-  { id: 'es', name: 'Spanish', native: 'Español', flag: 'es', ready: false },
-  { id: 'fr', name: 'French', native: 'Français', flag: 'fr', ready: false },
-] as const
-
-type FlagId = (typeof LANGUAGES)[number]['flag']
+// App language: translated main screens (packages/shared i18n), ElevenLabs listens in it, and replies are
+// spoken in it where the voice supports it. Same options and strings as the web app.
+type FlagId = LanguageInfo['flag']
 
 const STRIPES: Record<Exclude<FlagId, 'gb'>, { dir: 'v' | 'h'; colors: string[]; weights: number[] }> = {
   ng: { dir: 'v', colors: ['#008751', '#FFFFFF', '#008751'], weights: [1, 1, 1] },
@@ -62,53 +58,91 @@ export function Flag({ id, size = 30 }: { id: FlagId; size?: number }) {
   )
 }
 
-export function LanguageChoices({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+/** The app language (from prefs) and a translator for it. */
+export function useT() {
+  const { prefs } = usePrefs()
+  const info = languageInfo(prefs.language)
+  const t = useCallback((key: MessageKey, vars?: Record<string, string | number>) => translate(info.code, key, vars), [info.code])
+  return { lang: info.code, info, t }
+}
+
+/**
+ * Language dropdown: a field showing the current language; tapping it opens a list of all five
+ * (Android's equivalent of a dropdown). Screen readers hear "Language: English, button".
+ */
+export function LanguageSelect({ value, onChange, label }: { value: string; onChange: (code: LanguageCode) => void; label: string }) {
   const p = usePalette()
+  const [open, setOpen] = useState(false)
+  const current = languageInfo(value)
   return (
-    <View accessibilityRole="radiogroup" style={{ gap: 10 }}>
-      {LANGUAGES.map((l) => {
-        const on = value === l.id
-        return (
-          <Pressable
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
-            key={l.id}
-            onPress={() => onChange(l.id)}
-            style={({ pressed }) => ({
-              alignItems: 'center',
-              backgroundColor: on ? p.primarySoft : p.surface,
-              borderColor: on ? p.primary : p.line,
-              borderRadius: 18,
-              borderWidth: 1.5,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              padding: 16,
-              transform: [{ scale: pressed ? 0.98 : 1 }],
-            })}
-          >
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 14 }}>
-              <Flag id={l.flag} />
-              <View>
-                <Txt style={{ fontFamily: fonts.bold, fontSize: 16 }}>{l.name}</Txt>
-                <Txt variant="small">{l.native}</Txt>
-              </View>
-            </View>
-            {l.ready ? null : (
-              <View style={{ backgroundColor: p.surface2, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
-                <Txt style={{ fontFamily: fonts.bold, fontSize: 13 }} variant="small">
-                  Coming soon
+    <>
+      <Pressable
+        accessibilityHint="Opens the list of languages"
+        accessibilityLabel={`${label}: ${current.native}`}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => ({
+          alignItems: 'center',
+          backgroundColor: p.surface2,
+          borderColor: p.line,
+          borderRadius: radius.field,
+          borderWidth: 1,
+          flexDirection: 'row',
+          gap: 12,
+          minHeight: 56,
+          paddingHorizontal: 16,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
+        })}
+      >
+        <Flag id={current.flag} />
+        <Txt style={{ flex: 1, fontFamily: fonts.bold, fontSize: 16 }}>
+          {current.native}
+          {current.native !== current.name ? <Txt variant="muted"> · {current.name}</Txt> : null}
+        </Txt>
+        <ChevronDown color={p.textMuted} size={20} strokeWidth={2.25} />
+      </Pressable>
+      <Sheet onClose={() => setOpen(false)} open={open}>
+        <Txt variant="label">{label}</Txt>
+        <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
+          {LANGUAGES.map((l) => {
+            const on = l.code === current.code
+            return (
+              <Pressable
+                accessibilityLabel={`${l.native}, ${l.name}`}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                key={l.code}
+                onPress={() => {
+                  void Haptics.selectionAsync().catch(() => undefined)
+                  onChange(l.code)
+                  setOpen(false)
+                }}
+                style={({ pressed }) => ({ alignItems: 'center', backgroundColor: on || pressed ? p.surface2 : 'transparent', borderRadius: 14, flexDirection: 'row', gap: 14, minHeight: 52, paddingHorizontal: 12 })}
+              >
+                <Flag id={l.flag} />
+                <Txt style={{ color: on ? p.primary : p.text, flex: 1, fontFamily: fonts.bold, fontSize: 16 }}>
+                  {l.native}
+                  {l.native !== l.name ? <Txt variant="muted"> · {l.name}</Txt> : null}
                 </Txt>
-              </View>
-            )}
-          </Pressable>
-        )
-      })}
-    </View>
+                {on ? <Check color={p.primary} size={20} strokeWidth={2.5} /> : null}
+              </Pressable>
+            )
+          })}
+        </View>
+      </Sheet>
+    </>
   )
 }
 
+/** What changes with the language, in that language. */
 export function LanguageNote({ value }: { value: string }) {
-  const l = LANGUAGES.find((x) => x.id === value)
-  if (!l || l.ready) return null
-  return <Txt variant="small">Saved. SpeakPay will switch to {l.name} when it&apos;s ready; until then it speaks and listens in English.</Txt>
+  const info = languageInfo(value)
+  if (info.code === 'en') return null
+  return (
+    <Txt variant="small">
+      {translate(info.code, 'lang.partial')}
+      {info.spoken ? '' : ` ${translate(info.code, 'lang.spokenEnglish')}`}
+    </Txt>
+  )
 }

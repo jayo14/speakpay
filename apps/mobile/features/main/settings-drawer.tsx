@@ -8,7 +8,7 @@ import { Sheet } from '@/components/sheet'
 import { Divider, Row, Toggle, Txt } from '@/components/ui'
 import { AVATAR_COLORS, fonts, radius } from '@/constants/theme'
 import { biometricsAvailable, biometricUnlock } from '@/features/lock/biometrics'
-import { LanguageChoices, LanguageNote } from '@/features/onboarding/language'
+import { LanguageNote, LanguageSelect, useT } from '@/features/onboarding/language'
 import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 import { ellipsify } from '@/utils/ellipsify'
 
@@ -48,6 +48,7 @@ function Line({ icon, label, right, onPress, danger }: { icon: React.ReactNode; 
 export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClose: () => void; onLock: () => void }) {
   const p = usePalette()
   const { prefs, set } = usePrefs()
+  const { t } = useT()
   const { account, disconnect } = useMobileWallet()
   const [draft, setDraft] = useState(prefs.username)
   const [bioAvailable, setBioAvailable] = useState(false)
@@ -104,11 +105,11 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
         </View>
       </Section>
 
-      <Section title="Voice">
+      <Section title={t('settings.voice')}>
         <Line
           icon={icon(AudioLines)}
-          label="Show my words as I speak"
-          right={<Toggle label="Show my words as I speak" on={prefs.liveWords} onChange={(v) => set({ liveWords: v })} />}
+          label={t('settings.liveWords')}
+          right={<Toggle label={t('settings.liveWords')} on={prefs.liveWords} onChange={(v) => set({ liveWords: v })} />}
         />
         <Txt style={{ paddingLeft: 32 }} variant="small">
           Uses ElevenLabs real-time speech, the same service that hears your payments. The payment always uses the final transcript.
@@ -142,20 +143,20 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
         />
       </Section>
 
-      <Section title="Appearance">
+      <Section title={t('settings.appearance')}>
         <Line
           icon={icon(MonitorSmartphone)}
-          label="Match my device"
-          right={<Toggle label="Match my device" on={prefs.theme === 'system'} onChange={(v) => set({ theme: v ? 'system' : 'light' })} />}
+          label={t('settings.matchDevice')}
+          right={<Toggle label={t('settings.matchDevice')} on={prefs.theme === 'system'} onChange={(v) => set({ theme: v ? 'system' : 'light' })} />}
         />
         <Line
           icon={icon(Moon)}
-          label="Dark mode"
-          right={<Toggle disabled={prefs.theme === 'system'} label="Dark mode" on={prefs.theme === 'dark'} onChange={(v) => set({ theme: v ? 'dark' : 'light' })} />}
+          label={t('settings.dark')}
+          right={<Toggle disabled={prefs.theme === 'system'} label={t('settings.dark')} on={prefs.theme === 'dark'} onChange={(v) => set({ theme: v ? 'dark' : 'light' })} />}
         />
-        <Line icon={icon(Languages)} label="Language" />
+        <Line icon={icon(Languages)} label={t('settings.language')} />
         <View style={{ gap: 8, paddingLeft: 32 }}>
-          <LanguageChoices onChange={(language) => set({ language })} value={prefs.language} />
+          <LanguageSelect label={t('settings.language')} onChange={(language) => set({ language })} value={prefs.language} />
           <LanguageNote value={prefs.language} />
         </View>
       </Section>
@@ -179,7 +180,7 @@ export function SettingsDrawer({ open, onClose, onLock }: { open: boolean; onClo
       ) : null}
 
       <Section title="Support">
-        <Line icon={icon(CircleHelp)} label="Help & support" onPress={() => void WebBrowser.openBrowserAsync('https://github.com/jayo14/speakpay#readme')} />
+        <Line icon={icon(CircleHelp)} label={t('nav.help')} onPress={() => void WebBrowser.openBrowserAsync('https://github.com/jayo14/speakpay#readme')} />
         <Line icon={icon(Info)} label="About SpeakPay" right={<Txt variant="small">Devnet · no real funds</Txt>} />
       </Section>
     </Sheet>

@@ -30,6 +30,7 @@ import { ReceiptSheet } from '@/features/activity/receipt-sheet'
 import { apiPost, apiPostAudio } from '@/features/api/api-client'
 import { usePalette, usePrefs } from '@/features/prefs/prefs-provider'
 import { describeRun, formatSol, type Tone } from '@/features/shared/describe-run'
+import { useT } from '@/features/onboarding/language'
 import { ApprovalBanner, ApprovalSheet, GoButton } from '@/features/speak/approval'
 import { playTts } from '@/features/speak/play-tts'
 import { useHoldToTalk } from '@/features/speak/use-hold-to-talk'
@@ -65,6 +66,7 @@ function vaultState(data: VaultReadResponse, now: number): { tone: Tone; label: 
 
 function BalanceCard({ data, now }: { data: VaultReadResponse; now: number }) {
   const p = usePalette()
+  const { t } = useT()
   const v = data.vault!
   const spent = now - v.window_start_ts < 86_400 ? v.daily_spent_lamports : 0
   const st = vaultState(data, now)
@@ -78,16 +80,16 @@ function BalanceCard({ data, now }: { data: VaultReadResponse; now: number }) {
     <Card>
       <Row style={{ alignItems: 'flex-end' }}>
         <View>
-          <Txt variant="label">Balance</Txt>
+          <Txt variant="label">{t('speak.balance')}</Txt>
           <Txt style={{ fontSize: 32 }} variant="big">
             {formatSol(data.vault_funds_lamports)}
           </Txt>
         </View>
-        <TonePill label={st.label} tone={st.tone} />
+        <TonePill label={st.tone === 'paid' ? t('speak.ready') : st.label} tone={st.tone} />
       </Row>
       <View style={{ gap: 6 }}>
         <Row>
-          <Txt variant="label">Spent today</Txt>
+          <Txt variant="label">{t('speak.spentToday')}</Txt>
           <Txt variant="label">
             {lamportsToSol(spent)} / {formatSol(v.daily_cap_lamports)}
           </Txt>
@@ -233,6 +235,7 @@ export function SpeakScreen({
 }) {
   const p = usePalette()
   const { prefs } = usePrefs()
+  const { lang, info: langInfo, t } = useT()
   const vault = data.vault!
   const now = useNow()
   const [flash, setFlash] = useState<Result | null>(null)
@@ -276,7 +279,7 @@ export function SpeakScreen({
   })
 
   const command = useMutation({
-    mutationFn: (uri: string) => apiPostAudio<VoiceCommandResponse>('/api/voice-command', uri, { vault_pda: vault.vault_pda, owner_pubkey: owner, client: 'mobile' }),
+    mutationFn: (uri: string) => apiPostAudio<VoiceCommandResponse>('/api/voice-command', uri, { vault_pda: vault.vault_pda, owner_pubkey: owner, client: 'mobile', language: lang }),
     onSuccess: (r) => {
       void playTts(r.tts_audio_base64)
       if (r.status === 'AWAITING_APPROVAL' && r.pending) {
@@ -300,7 +303,7 @@ export function SpeakScreen({
   // Approve or cancel a held payment (PIN already checked on this phone for confirm).
   const decide = useMutation({
     mutationFn: (choice: 'confirm' | 'cancel') =>
-      apiPost<VoiceCommandResponse>(`/api/voice-command/${choice}`, { pending_id: pending!.pending!.pending_id, owner_pubkey: owner, client: 'mobile' }),
+      apiPost<VoiceCommandResponse>(`/api/voice-command/${choice}`, { pending_id: pending!.pending!.pending_id, owner_pubkey: owner, client: 'mobile', language: lang }),
     onSuccess: (r) => {
       setPending(null)
       setSheetOpen(false)
@@ -314,7 +317,7 @@ export function SpeakScreen({
     onSettled: onRun,
   })
   const onRecorded = useCallback((uri: string) => command.mutate(uri), [command])
-  const talk = useHoldToTalk(onRecorded, { vaultPda: vault.vault_pda, owner, liveWords: prefs.liveWords })
+  const talk = useHoldToTalk(onRecorded, { vaultPda: vault.vault_pda, owner, liveWords: prefs.liveWords, languageCode: langInfo.sttCode })
 
   useEffect(() => {
     level.set(withTiming(talk.level, { duration: 90 }))
@@ -353,17 +356,17 @@ export function SpeakScreen({
   const muted = live ? 'rgba(236,228,255,0.7)' : p.textMuted
   const status =
     phase === 'listening'
-      ? 'SpeakPay is listening…'
+      ? t('speak.listening')
       : phase === 'working'
-        ? 'Processing…'
+        ? t('speak.processing')
         : phase === 'approve'
-          ? 'Verified · waiting for your approval'
+          ? t('speak.waiting')
           : phase === 'done' && d
             ? d.detail
           : vault.is_frozen
-            ? 'Your vault is frozen'
-            : `${st.label} · ${formatSol(data.vault_funds_lamports)} in your vault`
-  const hint = phase === 'listening' ? (tapMode ? 'Tap send when you’re done, or ✕ to cancel' : 'Let go when you’re done') : phase === 'working' ? 'Checking the page and your limits' : phase === 'approve' ? 'Nothing is sent until you approve with your PIN' : 'Tap or hold to speak'
+            ? t('speak.frozenStatus')
+            : t('speak.inVault', { status: st.tone === 'paid' ? t('speak.ready') : st.label, amount: formatSol(data.vault_funds_lamports) })
+  const hint = phase === 'listening' ? (tapMode ? t('speak.hintTap') : t('speak.hintHold')) : phase === 'working' ? t('speak.hintWorking') : phase === 'approve' ? t('speak.hintApprove') : t('speak.hintIdle')
 
   let say: React.ReactNode
   if (phase === 'done' && freeze.isSuccess) {
@@ -382,9 +385,9 @@ export function SpeakScreen({
     say = (
       <View style={{ alignItems: 'center', gap: 14 }}>
         <Txt style={{ fontFamily: fonts.bold, fontSize: 23, lineHeight: 30, textAlign: 'center' }}>
-          Ready to pay {waiting.vendor_name} {formatSol(waiting.amount_lamports)}
+          {t('speak.readyToPay', { merchant: waiting.vendor_name, amount: formatSol(waiting.amount_lamports) })}
         </Txt>
-        <GoButton onPress={() => setSheetOpen(true)} title="Proceed · check the details" />
+        <GoButton onPress={() => setSheetOpen(true)} title={t('speak.proceedCheck')} />
       </View>
     )
   } else if (phase === 'listening') {
@@ -396,15 +399,15 @@ export function SpeakScreen({
           <Txt style={{ color: 'rgba(236,228,255,0.5)', fontFamily: fonts.semibold, fontSize: 23 }}>{talk.words.guess}</Txt>
         </Txt>
       ) : (
-        <Txt style={{ color: 'rgba(236,228,255,0.5)', fontFamily: fonts.semibold, fontSize: 23, textAlign: 'center' }}>Speak now…</Txt>
+        <Txt style={{ color: 'rgba(236,228,255,0.5)', fontFamily: fonts.semibold, fontSize: 23, textAlign: 'center' }}>{t('speak.speakNow')}</Txt>
       )
   } else if (phase === 'working') {
     const heard = `${talk.words.firm} ${talk.words.guess}`.trim()
-    say = <PulseText color="rgba(246,241,255,0.85)" text={heard || 'Processing what you said…'} />
+    say = <PulseText color="rgba(246,241,255,0.85)" text={heard || t('speak.processingWords')} />
   } else {
     say = (
       <Txt style={{ color: p.textMuted, fontFamily: fonts.semibold, fontSize: 22, lineHeight: 29, textAlign: 'center' }}>
-        {vault.is_frozen ? 'Your vault is frozen. Unfreeze it in Vault to pay again.' : 'Tap or hold the mic and say what you want to pay for.'}
+        {vault.is_frozen ? t('speak.promptFrozen') : t('speak.prompt')}
       </Txt>
     )
   }
@@ -439,7 +442,7 @@ export function SpeakScreen({
         <View style={{ justifyContent: 'center', minHeight: 92 }}>{say}</View>
         {phase === 'done' && r?.transcript ? (
           <Txt style={{ textAlign: 'center' }} variant="small">
-            You said “{r.transcript}”
+            {t('speak.youSaid', { text: r.transcript })}
           </Txt>
         ) : null}
 
@@ -503,9 +506,9 @@ export function SpeakScreen({
 
       <Card style={{ gap: 4 }}>
         <Row>
-          <Txt variant="h2">Recent</Txt>
+          <Txt variant="h2">{t('speak.recent')}</Txt>
           <Pressable accessibilityRole="button" hitSlop={10} onPress={onViewAll} style={{ alignItems: 'center', flexDirection: 'row', gap: 2 }}>
-            <Txt style={{ color: p.primary, fontFamily: fonts.bold, fontSize: 14 }}>View all</Txt>
+            <Txt style={{ color: p.primary, fontFamily: fonts.bold, fontSize: 14 }}>{t('speak.viewAll')}</Txt>
             <ChevronRight color={p.primary} size={16} strokeWidth={2.25} />
           </Pressable>
         </Row>

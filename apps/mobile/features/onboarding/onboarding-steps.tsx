@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, TextInput, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { Avatar, LogoTile, SetupDots } from '@/components/brand'
 import { PhantomLogo, SolflareLogo } from '@/components/wallet-logos'
-import { LanguageChoices, LanguageNote } from '@/features/onboarding/language'
+import { LanguageNote, LanguageSelect, useT } from '@/features/onboarding/language'
 import { WelcomeArt } from '@/components/welcome-art'
 import { Button, ErrorText, Row, Screen, Txt } from '@/components/ui'
 import { AVATAR_COLORS, fonts, radius } from '@/constants/theme'
@@ -53,6 +53,7 @@ export function StepHeader({ step, onBack, onSkip }: { step: number; onBack?: ()
 export function WelcomeStep() {
   const p = usePalette()
   const { set } = usePrefs()
+  const { t } = useT()
   return (
     <Screen scroll={false}>
       <Row>
@@ -70,10 +71,10 @@ export function WelcomeStep() {
         <WelcomeArt />
         <View style={{ alignItems: 'center', gap: 10 }}>
           <Txt style={{ fontSize: 40, letterSpacing: -1, lineHeight: 44, textAlign: 'center' }} variant="h1">
-            Speak to pay.
+            {t('welcome.title')}
           </Txt>
           <Txt style={{ maxWidth: 320, textAlign: 'center' }} variant="muted">
-            Pay by voice, inside spending limits no AI can break.
+            {t('welcome.subtitle')}
           </Txt>
         </View>
       </View>
@@ -82,10 +83,10 @@ export function WelcomeStep() {
         onPress={() => set({ welcomed: true })}
         style={({ pressed }) => ({ alignItems: 'center', backgroundColor: p.text, borderRadius: 28, justifyContent: 'center', minHeight: 56, transform: [{ scale: pressed ? 0.96 : 1 }] })}
       >
-        <Txt style={{ color: p.bg, fontFamily: fonts.bold, fontSize: 16 }}>Get started</Txt>
+        <Txt style={{ color: p.bg, fontFamily: fonts.bold, fontSize: 16 }}>{t('welcome.start')}</Txt>
       </Pressable>
       <Txt style={{ textAlign: 'center' }} variant="small">
-        No sign-up. Your wallet is your account.
+        {t('welcome.noSignup')}
       </Txt>
     </Screen>
   )
@@ -93,16 +94,17 @@ export function WelcomeStep() {
 
 export function LanguageStep() {
   const { prefs, set } = usePrefs()
+  const { t } = useT()
   return (
     <Screen>
       <StepHeader onBack={() => set({ welcomed: false })} step={1} />
       <View style={{ gap: 6 }}>
-        <Txt variant="h1">Choose your language</Txt>
-        <Txt variant="muted">You can change it any time in Settings.</Txt>
+        <Txt variant="h1">{t('lang.title')}</Txt>
+        <Txt variant="muted">{t('lang.subtitle')}</Txt>
       </View>
-      <LanguageChoices onChange={(language) => set({ language })} value={prefs.language} />
+      <LanguageSelect label={t('lang.label')} onChange={(language) => set({ language })} value={prefs.language} />
       <LanguageNote value={prefs.language} />
-      <Button onPress={() => set({ languageDone: true })} title="Continue" />
+      <Button onPress={() => set({ languageDone: true })} title={t('lang.continue')} />
     </Screen>
   )
 }
