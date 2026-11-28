@@ -129,9 +129,14 @@ function RulesEditor({
         <input
           className={`${s.input} ${s.inputMono} ${trustedOk ? "" : s.inputError}`}
           onChange={(e) => setTrusted(e.target.value)}
-          placeholder="Paste a trusted wallet address — empty means anyone"
+          placeholder="Paste a wallet address, or leave empty"
           value={trusted}
         />
+        <span className={`${s.muted} ${s.small}`}>
+          {trusted.trim()
+            ? "Locked to this wallet: your agent can only ever pay this address. Solana enforces it, so even a hacked agent can't send money anywhere else."
+            : "Empty means any shop that passes SpeakPay's checks. Paste one wallet address to lock payments to that wallet only — Solana enforces it."}
+        </span>
       </label>
 
       {!numbersOk ? <p className={s.danger}>Per-payment must be above 0 and no more than the daily limit; the wait can&apos;t be negative.</p> : null}
@@ -198,13 +203,11 @@ function useNowSecs() {
 // Vault: setup (rules → funds) for new users, then the vault card, actions, rules and the Security test.
 export function VaultView({
   data,
-  demoAllowlist,
   username,
   onChanged,
   onBackToProfile,
 }: {
   data: VaultReadResponse;
-  demoAllowlist: string;
   username: string;
   onChanged: () => void;
   onBackToProfile: () => void;
@@ -219,7 +222,7 @@ export function VaultView({
   if (!v) {
     return (
       <div className={s.content}>
-        <StepHead onBack={onBackToProfile} step={3} />
+        <StepHead onBack={onBackToProfile} step={4} />
         <div>
           <h1 className={s.h1}>Set your spending rules</h1>
           <p className={s.lead}>Solana enforces these limits — not the AI. You can change them any time.</p>
@@ -228,7 +231,7 @@ export function VaultView({
           <RulesEditor
             busy={action.busy}
             initial={PRESETS[1]!.rules}
-            initialTrusted={demoAllowlist}
+            initialTrusted=""
             onSubmit={(r, allowlist) =>
               void action.run({
                 action: "init",
@@ -263,7 +266,7 @@ export function VaultView({
     if (editingSetupRules) {
       return (
         <div className={s.content}>
-          <StepHead onBack={() => setEditingSetupRules(false)} step={3} />
+          <StepHead onBack={() => setEditingSetupRules(false)} step={4} />
           <div>
             <h1 className={s.h1}>Change your spending rules</h1>
             <p className={s.lead}>Your vault is already created. Pick new limits and approve the change in your wallet.</p>
@@ -286,7 +289,7 @@ export function VaultView({
     }
     return (
       <div className={s.content}>
-        <StepHead onBack={() => setEditingSetupRules(true)} step={4} />
+        <StepHead onBack={() => setEditingSetupRules(true)} step={5} />
         <div>
           <h1 className={s.h1}>Add funds</h1>
           <p className={s.lead}>Move Devnet SOL from your wallet into your vault. Your agent can only spend what&apos;s here.</p>

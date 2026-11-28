@@ -20,7 +20,7 @@ export function ConnectCard({ onBack }: { onBack: () => void }) {
 
   return (
     <div className={s.content}>
-      <StepHead onBack={onBack} step={1} />
+      <StepHead onBack={onBack} step={2} />
       <div className={s.hero}>
         <span className={s.heroMark}>
           <LogoMark size={64} />
