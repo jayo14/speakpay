@@ -46,9 +46,15 @@ Configured in `Anchor.toml` and your local Solana CLI config, not env files.
 | `ELEVENLABS_TTS_MODEL_ID` | server config | `eleven_flash_v2_5` | TTS |
 | `SUPABASE_SERVICE_ROLE_KEY` | **SECRET** | service_role / secret key | `lib/supabase-server.ts` (all writes) |
 | `ROGUE_SIM_ENABLED` | server config | `true` | gates `/api/simulate-rogue` |
-| `INTENT_LLM_ENABLED` | server config | `false` | optional LLM fallback in `lib/intent.ts` |
-| `INTENT_LLM_MODEL` | server config | `claude-haiku-5-5` | LLM fallback model |
-| `ANTHROPIC_API_KEY` | **SECRET** (optional) | `sk-ant-…` | only if `INTENT_LLM_ENABLED=true` |
+| `INTENT_LLM_ENABLED` | server config | `true` | LLM intent understanding in `lib/intent-llm.ts` when the grammar returns unknown |
+| `GROQ_API_KEY` | **SECRET** | `gsk_…` | primary intent LLM (Groq, OpenAI-compatible) |
+| `GROQ_INTENT_MODELS` | server config | `llama-3.3-70b-versatile,llama-3.1-8b-instant` | Groq models, tried in order |
+| `NVIDIA_API_KEY` | **SECRET** | `nvapi-…` | failover intent LLM (NVIDIA NIM at `integrate.api.nvidia.com/v1`) |
+| `NVIDIA_INTENT_MODEL` | server config | `meta/llama-3.3-70b-instruct` | NIM model |
+| `ANTHROPIC_API_KEY` | **SECRET** (optional) | `sk-ant-…` | last-resort intent LLM |
+| `INTENT_LLM_MODEL` | server config | `claude-haiku-5-5` | Anthropic model |
+| `INTENT_LLM_HEDGE_MS` | server config | `700` | start the next provider if one hasn't answered by then |
+| `INTENT_LLM_BUDGET_MS` | server config | `2500` | hard cap for the whole LLM step; then the grammar result is used |
 
 ### 1.3 `apps/mobile` (Expo — `.env` locally, EAS env for builds)
 
@@ -188,10 +194,17 @@ Verify the key and the injection flag on Friday night against the deployed `/mer
 5. Apply schema: `supabase link --project-ref $SUPABASE_PROJECT_REF` then `pnpm db:push`.
 6. Database → Publications → confirm `supabase_realtime` includes `audit_runs` and `vault_profiles`.
 
-### 2.9 LLM intent fallback (optional)
+### 2.9 LLM intent understanding (Groq → NVIDIA NIM → Anthropic)
 
-Only if `INTENT_LLM_ENABLED=true`: console.anthropic.com → API Keys → `ANTHROPIC_API_KEY`.
-Model `claude-haiku-5-5`. The deterministic grammar must work with this disabled.
+1. **Groq (primary):** console.groq.com → API Keys → `GROQ_API_KEY`. Check the model names against
+   `GET https://api.groq.com/openai/v1/models` and set `GROQ_INTENT_MODELS` (comma-separated, tried in order).
+2. **NVIDIA NIM (failover):** build.nvidia.com → Settings → API Keys → `NVIDIA_API_KEY`; the model page shows the
+   ID for `NVIDIA_INTENT_MODEL` (default `meta/llama-3.3-70b-instruct`).
+3. **Anthropic (optional last resort):** console.anthropic.com → API Keys → `ANTHROPIC_API_KEY`.
+
+At least one key is needed when `INTENT_LLM_ENABLED=true` (`/api/health` lists `GROQ_API_KEY` as missing
+otherwise). The grammar runs first and must keep working with the LLM disabled. Only the **transcript** is
+sent; the model can only pick `pay` / `freeze` / `unknown`, a merchant from our registry and a price limit.
 
 ### 2.10 Vercel
 

@@ -42,11 +42,26 @@ Note: ElevenLabs STT usage roughly doubles (live preview + final transcript).
 The phone records with `@siteed/audio-studio` (16 kHz mono WAV, sent as `command.wav`, `audio/wav`)
 instead of M4A. Please confirm `/api/voice-command` + ElevenLabs STT accept it in a real run.
 
+### D. Intent understanding with Groq → NVIDIA NIM → Anthropic
+`apps/web/lib/intent-llm.ts` + `apps/web/lib/llm-race.ts`. The grammar runs first; only "unknown" goes to
+the LLM chain (transcript only, strict JSON, merchant from the registry). Hedged at 700 ms, capped at
+2.5 s, then the grammar result is used. New env vars: `GROQ_API_KEY`, `GROQ_INTENT_MODELS`,
+`NVIDIA_API_KEY`, `NVIDIA_INTENT_MODEL`, `INTENT_LLM_HEDGE_MS`, `INTENT_LLM_BUDGET_MS`
+(`INTENT_LLM_ENABLED` now defaults to `true`). Please confirm the Groq model names against
+`GET https://api.groq.com/openai/v1/models` before the demo.
+
+### E. Languages
+`/api/voice-command` takes an optional `language` form field (`en|yo|ig|es|fr`), `/confirm` and `/cancel` an
+optional `language` JSON field. STT and live STT use the ElevenLabs code from `packages/shared/src/i18n.ts`
+(`yor`, `ibo` for Yorùbá and Igbo); spoken replies are Spanish/French where chosen, English otherwise.
+Please check ElevenLabs accepts `yor` and `ibo` in a real run.
+
 ## Please test with real keys
 1. Run migration 003. 2. Speak a Dev3pack payment → the sheet shows the right wallet and amount →
 Proceed → PASSED with a real signature. 3. Cancel one → `CANCELLED` row. 4. Wait 2 minutes → Proceed is
 disabled and confirm returns 410. 5. Confirm the same `pending_id` twice → 409. 6. Live words appear while
-speaking (web and Android).
+speaking (web and Android). 7. Say "lock down my money" → freeze request (via Groq). 8. Block Groq
+(wrong key) → NVIDIA answers instead. 9. Spanish: "paga a Dev3pack el plan Starter" → approval sheet, reply in Spanish.
 
 ## Still open (not built)
 
@@ -55,9 +70,9 @@ speaking (web and Android).
    approval + `execute_guarded_transfer`, with its own audit `kind`. The on-chain allowlist still applies.
 2. **Payment notifications outside the app** (push / email): needs the Expo push token per wallet, a sender
    on each audit row, and an opt-in. Don't put contact details in `audit_runs` (public read).
-3. **Languages**: the app now has a language preference (English; Yorùbá, Igbo, Spanish, French "coming soon"),
-   saved on the device only. Making one real needs an STT language hint, a TTS voice test (`eleven_v3`) and
-   intent parsing in that language.
+3. **Languages, remaining**: spoken replies in Yorùbá and Igbo (needs a voice model that speaks them, e.g. test
+   `eleven_v3`), translated Activity/Vault/receipt screens, and a native-speaker review of the Yorùbá and Igbo
+   strings in `packages/shared/src/i18n.ts`.
 4. Later ideas (`docs/IDEAS.md`): global unique @usernames, saved payees.
 
 ## Changed defaults

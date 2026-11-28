@@ -463,10 +463,15 @@ Deterministic first, LLM second:
    `shady | discount | deals` → `${NEXT_PUBLIC_APP_URL}/merchants/shady`.
 4. Max price: `/(under|below|less than|at most|max(imum)?)\s+([\d.]+|zero point \w+)\s*(sol)?/`
    with a small number-word table ("zero point zero five" → 0.05).
-5. If the grammar fails **and** `INTENT_LLM_ENABLED=true`, call the LLM with the
-   **transcript only** and a strict tool/JSON schema matching `Intent`; validate;
-   merchant must still resolve through the registry. Default model
-   `claude-haiku-5-5` via `ANTHROPIC_API_KEY`.
+5. If the grammar returns unknown **and** `INTENT_LLM_ENABLED=true`, ask an LLM with the
+   **transcript only** (any of the five app languages) for strict JSON
+   `{action, merchant: clean|shady|none, max_price_sol}`; validate with zod; the merchant must still
+   resolve through the registry. Providers: Groq (`GROQ_INTENT_MODELS`, in order) → NVIDIA NIM
+   (`NVIDIA_INTENT_MODEL`) → Anthropic (`INTENT_LLM_MODEL`), all OpenAI-compatible except Anthropic.
+   **Speed:** a provider that hasn't answered within `INTENT_LLM_HEDGE_MS` (700 ms) gets the next one
+   started alongside it, a failing one fails over at once, and the whole step stops at
+   `INTENT_LLM_BUDGET_MS` (2.5 s). `timings_ms.intent` records the time. A wrong guess can't move money:
+   payments still need the page check and the owner's approval.
 6. Otherwise `{action:"unknown"}` → `PRECHECK_FAILED` / `UNKNOWN_INTENT`.
 
 Web content (Firecrawl output) is **never** sent to any LLM by SpeakPay.

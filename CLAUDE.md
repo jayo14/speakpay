@@ -30,5 +30,5 @@ This file only adds Claude Code specifics.
   stop them when finished.
 - When a sponsor API rejects a request, read the live docs before changing the payload;
   do not fall back to v1 Firecrawl or WebRTC ElevenLabs (forbidden by `AGENTS.md` §5.3).
-- Intent-parser LLM fallback (optional, `INTENT_LLM_ENABLED=true`) uses the Anthropic API
-  with model `claude-haiku-5-5` and receives the **transcript only**.
+- Intent-parser LLM (`INTENT_LLM_ENABLED=true`, only when the grammar returns unknown) tries Groq →
+  NVIDIA NIM → Anthropic (`claude-haiku-5-5`), hedged and capped at 2.5 s, and receives the **transcript only**.

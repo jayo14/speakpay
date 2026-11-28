@@ -102,7 +102,7 @@ Package manager: **pnpm** only (no npm/yarn lockfiles). Node ≥ 20.
   the program keypair (`target/deploy/*-keypair.json`), keystores, or EAS credentials.
 - Never print secret values in logs, API responses, errors, or `/api/health`.
 - Server-only secrets (`FIRECRAWL_API_KEY`, `ELEVENLABS_API_KEY`,
-  `SUPABASE_SERVICE_ROLE_KEY`, `AGENT_DELEGATE_SECRET_KEY`, `ANTHROPIC_API_KEY`)
+  `SUPABASE_SERVICE_ROLE_KEY`, `AGENT_DELEGATE_SECRET_KEY`, `GROQ_API_KEY`, `NVIDIA_API_KEY`, `ANTHROPIC_API_KEY`)
   are read only in `apps/web/lib/**` and `apps/web/app/api/**`. Never prefix them
   with `NEXT_PUBLIC_` or `EXPO_PUBLIC_`. Never import server libs into client components.
 - The APK contains **only** `EXPO_PUBLIC_*` values (all public by design).
@@ -202,6 +202,7 @@ Append here (date, WAT time, who, decision, why). Keep PRD §9 in sync for big o
 | Block 2 | scaffold | Intent LLM fallback uses the official `@anthropic-ai/sdk` `messages.parse` + `zodOutputFormat` (structured outputs), `effort: "low"`; refusals fall back to the grammar result | Typed, schema-validated output; no forced `tool_choice`. |
 | 2026-11-28 14:06 | bukola2005 | Live words while you talk use **ElevenLabs Scribe v2 Realtime** (WebSocket, single-use token from new `POST /api/stt-token`) on web and Android, replacing the browser's speech recognition | Same provider as payments, no audio sent to Google, partials in about 150 ms. Display-only, so the locked REST payment path is unchanged. |
 | 2026-11-28 15:00 | bukola2005 | **Approve before paying**: verified voice payments are held (`pending_payments`, 120 s) and returned as `AWAITING_APPROVAL`; new `/api/voice-command/confirm` and `/cancel`; new audit status `CANCELLED`. Android asks for the PIN/fingerprint before confirm. The old cancel-window idea is dropped. "Who can it pay?" now starts empty. Language preference added as UI only (English; Yorùbá, Igbo, Spanish, French coming soon). | The owner cross-checks the recipient wallet and amount before any SOL moves; empty allowlist still means any verified shop. |
+| 2026-11-28 16:00 | bukola2005 | **Intent LLM: Groq → NVIDIA NIM → Anthropic**, only when the grammar returns unknown; hedged at 700 ms, capped at 2.5 s (`lib/llm-race.ts`, `lib/intent-llm.ts`). **Languages are functional**: shared translations (`packages/shared/src/i18n.ts`), ElevenLabs STT/live STT in the chosen language, spoken replies in Spanish/French (English for Yorùbá/Igbo until the voice supports them), dropdown picker. | Commands outside the keyword list ("lock down my money") and in other languages work without slowing normal commands; one provider outage can't stop understanding. |
 | Block 3 | human-approved | **`EXPO_PUBLIC_MERCHANT_CLEAN_WALLET`** (public pubkey) prefills the mobile create form's allowlist; the web dashboard gets the server's `MERCHANT_CLEAN_WALLET` as a prop (no new web var) | PRD §2/§8.2 demo allowlist. Still editable; empty = open allowlist. |
 | Block 4 | built in parallel with G1 (human-approved) | Stage 2 routes and UI shipped before G1 is signed off | User asked to build in parallel; G1 must still pass before the demo is recorded. |
 | Block 4 | scaffold | Rogue route labels outcomes truthfully: a "rogue" amount inside policy really pays and is logged `PASSED` | Zero-Mock: the demo uses 0.01 SOL only after a freeze, where it fails with `VaultFrozen`. |
